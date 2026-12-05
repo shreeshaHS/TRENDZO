@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { KeyRound, ShieldCheck, UserCheck } from 'lucide-react';
+import { getAuthRedirectUrl } from '../../config/env';
 import { supabase, getErrorMessage } from '../../lib/supabase';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
@@ -70,7 +71,7 @@ export function StaffProfilePage() {
     setSendingReset(true);
     try {
       const { error: err } = await supabase.auth.resetPasswordForEmail(user.email, {
-        redirectTo: `${window.location.origin}/staff/login`,
+        redirectTo: getAuthRedirectUrl('/auth/callback?type=recovery&next=/staff/login'),
       });
       if (err) throw err;
       toast.success('Password reset email sent', `Check ${user.email} for reset instructions.`);

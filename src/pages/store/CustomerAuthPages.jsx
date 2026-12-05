@@ -8,12 +8,22 @@ import { Input } from '../../components/ui/FormFields';
 import { TrenzoLogo } from '../../components/ui/TrenzoLogo';
 
 export function CustomerLoginPage() {
-  const { user, loading, isAuthorizedStaff, isStaffTier, isAuthorizedAdmin, signIn } = useAuth();
+  const {
+    user,
+    loading,
+    isAuthorizedStaff,
+    isStaffTier,
+    isAuthorizedAdmin,
+    signIn,
+    resendVerificationEmail,
+  } = useAuth();
   const location = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [infoMsg, setInfoMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [resending, setResending] = useState(false);
 
   if (!loading && user) {
     if (isStaffTier && isAuthorizedStaff) {
@@ -55,10 +65,41 @@ export function CustomerLoginPage() {
         {error && (
           <div
             role="alert"
-            className="mt-4 flex items-start gap-2.5 rounded-xl border border-danger/40 bg-danger/10 p-3 text-xs text-danger"
+            className="mt-4 space-y-2 rounded-xl border border-danger/40 bg-danger/10 p-3 text-xs text-danger"
           >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{error}</span>
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+            {error.toLowerCase().includes('confirm') && email.trim() && (
+              <button
+                type="button"
+                disabled={resending}
+                onClick={async () => {
+                  setResending(true);
+                  setInfoMsg('');
+                  try {
+                    await resendVerificationEmail(email.trim());
+                    setInfoMsg('Verification email resent! Please check your inbox.');
+                    setError('');
+                  } catch (e) {
+                    setError(e.message || 'Could not resend verification email.');
+                  } finally {
+                    setResending(false);
+                  }
+                }}
+                className="font-semibold underline hover:text-textPrimary disabled:opacity-50"
+              >
+                {resending ? 'Sending...' : 'Resend Verification Email →'}
+              </button>
+            )}
+          </div>
+        )}
+
+        {infoMsg && (
+          <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-success/40 bg-success/10 p-3 text-xs text-success">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{infoMsg}</span>
           </div>
         )}
 
@@ -108,7 +149,7 @@ export function CustomerLoginPage() {
 }
 
 export function CustomerRegisterPage() {
-  const { user, loading, signUp } = useAuth();
+  const { user, loading, signUp, resendVerificationEmail } = useAuth();
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -116,6 +157,7 @@ export function CustomerRegisterPage() {
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [resending, setResending] = useState(false);
 
   if (!loading && user) {
     return <Navigate to="/account" replace />;
@@ -180,9 +222,31 @@ export function CustomerRegisterPage() {
         )}
 
         {successMsg && (
-          <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-success/40 bg-success/10 p-3 text-xs text-success">
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{successMsg}</span>
+          <div className="mt-4 space-y-2 rounded-xl border border-success/40 bg-success/10 p-3 text-xs text-success">
+            <div className="flex items-start gap-2.5">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{successMsg}</span>
+            </div>
+            {email.trim() && (
+              <button
+                type="button"
+                disabled={resending}
+                onClick={async () => {
+                  setResending(true);
+                  try {
+                    await resendVerificationEmail(email.trim());
+                    setSuccessMsg('Verification link resent! Check your inbox and spam folder.');
+                  } catch (e) {
+                    setError(e.message || 'Failed to resend verification email.');
+                  } finally {
+                    setResending(false);
+                  }
+                }}
+                className="font-semibold underline hover:text-textPrimary disabled:opacity-50"
+              >
+                {resending ? 'Resending...' : 'Resend Verification Email'}
+              </button>
+            )}
           </div>
         )}
 

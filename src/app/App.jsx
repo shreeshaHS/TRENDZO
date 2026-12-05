@@ -61,6 +61,7 @@ import { StaffTasksPage } from '../pages/staff/StaffTasksPage';
 import { StaffReportsPage } from '../pages/staff/StaffReportsPage';
 import { StaffActivityPage } from '../pages/staff/StaffActivityPage';
 import { StaffProfilePage } from '../pages/staff/StaffProfilePage';
+import { AuthCallbackPage } from '../pages/AuthCallbackPage';
 
 function Guarded({ permission, superAdmin = false, children }) {
   return (
@@ -86,6 +87,8 @@ export function App() {
           <CartProvider>
             <WishlistProvider>
               <Routes>
+                <Route path="/auth/callback" element={<AuthCallbackPage />} />
+
                 {/* Phase 2 Customer Storefront */}
                 <Route path="/" element={<StoreLayout />}>
                   <Route index element={<HomePage />} />
