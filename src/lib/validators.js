@@ -127,3 +127,79 @@ export function sanitizeNextPath(nextPath, fallback = '/login') {
   }
   return trimmed;
 }
+
+/**
+ * Generates a strong, unambiguous temporary password containing upper, lower, digit, and symbol characters.
+ */
+export function generateTemporaryPassword(length = 12) {
+  const safeLength = Math.max(8, Number(length) || 12);
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnopqrstuvwxyz';
+  const digits = '23456789';
+  const symbols = '@#%&*!';
+  const all = upper + lower + digits + symbols;
+
+  const getRandomInt = (max) => {
+    if (typeof globalThis.crypto?.getRandomValues === 'function') {
+      const buf = new Uint32Array(1);
+      globalThis.crypto.getRandomValues(buf);
+      return buf[0] % max;
+    }
+    return Math.floor(Math.random() * max);
+  };
+
+  const chars = [
+    upper[getRandomInt(upper.length)],
+    lower[getRandomInt(lower.length)],
+    digits[getRandomInt(digits.length)],
+    symbols[getRandomInt(symbols.length)],
+  ];
+
+  for (let i = chars.length; i < safeLength; i += 1) {
+    chars.push(all[getRandomInt(all.length)]);
+  }
+
+  for (let i = chars.length - 1; i > 0; i -= 1) {
+    const j = getRandomInt(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+
+  return chars.join('');
+}
+
+/**
+ * Formats temporary staff onboarding credentials and a pre-filled `mailto:` link.
+ */
+export function buildStaffCredentialsInvite({
+  email,
+  fullName,
+  roleName,
+  tempPassword,
+  loginUrl,
+}) {
+  const greetingName = fullName?.trim() || 'Team Member';
+  const subject = 'Your TRENZO Staff Account & Temporary Password';
+  const body = [
+    `Hello ${greetingName},`,
+    '',
+    `Your TRENZO staff account (${roleName || 'Staff'}) has been created.`,
+    '',
+    `Portal Login URL: ${loginUrl}`,
+    `Email: ${email}`,
+    `Temporary Password: ${tempPassword}`,
+    '',
+    'Instructions:',
+    '1. If you received a verification email from Supabase, confirm your email address first.',
+    '2. Sign in at the Staff Portal using your email and this temporary password.',
+    '3. You will be prompted to set and save your own personal password immediately after verifying the temporary password.',
+    '',
+    'Regards,',
+    'TRENZO Administration',
+  ].join('\n');
+
+  const mailtoUrl = `mailto:${encodeURIComponent(String(email || '').trim())}?subject=${encodeURIComponent(
+    subject
+  )}&body=${encodeURIComponent(body)}`;
+
+  return { subject, body, mailtoUrl };
+}

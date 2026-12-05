@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { env, getAuthRedirectUrl } from '../config/env';
-import { supabase } from '../lib/supabase';
+import { createEphemeralAuthClient, supabase } from '../lib/supabase';
 import { isValidEmail, sanitizeNextPath } from '../lib/validators';
 import {
   ADMIN_ROLE_CODES,
@@ -209,10 +209,60 @@ export function AuthProvider({ children }) {
     if (!newPassword || newPassword.length < 8) {
       throw new Error('Password must be at least 8 characters long.');
     }
-    const { data, error } = await supabase.auth.updateUser({ password: newPassword });
+    const { data, error } = await supabase.auth.updateUser({
+      password: newPassword,
+      data: {
+        must_change_password: false,
+        password_changed_at: new Date().toISOString(),
+      },
+    });
     if (error) throw error;
     return data;
   }, []);
+
+  const completeTemporaryPasswordChange = useCallback(
+    async ({ temporaryPassword, newPassword }) => {
+      if (!supabase || !session?.user?.email) throw new Error('Sign in required.');
+      if (!temporaryPassword) throw new Error('Enter your temporary password.');
+      if (!newPassword || newPassword.length < 8) {
+        throw new Error('New password must be at least 8 characters long.');
+      }
+      if (newPassword === temporaryPassword) {
+        throw new Error('New password must be different from your temporary password.');
+      }
+
+      const verifier = createEphemeralAuthClient();
+      if (!verifier) throw new Error('Supabase is not configured.');
+
+      const { error: verifyErr } = await verifier.auth.signInWithPassword({
+        email: session.user.email,
+        password: temporaryPassword,
+      });
+      if (verifyErr) {
+        throw new Error(
+          'Temporary password is incorrect. Please check the temporary password sent by your administrator.'
+        );
+      }
+
+      const { data, error: updateErr } = await supabase.auth.updateUser({
+        password: newPassword,
+        data: {
+          must_change_password: false,
+          password_changed_at: new Date().toISOString(),
+        },
+      });
+      if (updateErr) throw updateErr;
+
+      const { data: sessionRes } = await supabase.auth.getSession();
+      if (sessionRes?.session) {
+        setSession(sessionRes.session);
+      } else if (data?.user) {
+        setSession((prev) => (prev ? { ...prev, user: data.user } : prev));
+      }
+      return data;
+    },
+    [session?.user?.email]
+  );
 
   const updateCustomerProfile = useCallback(
     async ({ full_name, phone, preferred_language, preferred_theme }) => {
@@ -263,6 +313,8 @@ export function AuthProvider({ children }) {
     [loadAuthorization, session?.user]
   );
 
+  const mustChangePassword = Boolean(session?.user?.user_metadata?.must_change_password);
+
   const value = useMemo(
     () => ({
       session,
@@ -279,6 +331,7 @@ export function AuthProvider({ children }) {
       isAuthorizedStaff,
       isStaffTier,
       isSuperAdmin,
+      mustChangePassword,
       isCustomerActive: Boolean(session?.user && profile?.is_active !== false),
       hasPermission,
       signIn,
@@ -286,6 +339,7 @@ export function AuthProvider({ children }) {
       resendVerificationEmail,
       requestPasswordReset,
       updatePassword,
+      completeTemporaryPasswordChange,
       updateCustomerProfile,
       signOut,
       refreshAuth,
@@ -304,12 +358,14 @@ export function AuthProvider({ children }) {
       isAuthorizedStaff,
       isStaffTier,
       isSuperAdmin,
+      mustChangePassword,
       hasPermission,
       signIn,
       signUp,
       resendVerificationEmail,
       requestPasswordReset,
       updatePassword,
+      completeTemporaryPasswordChange,
       updateCustomerProfile,
       signOut,
       refreshAuth,

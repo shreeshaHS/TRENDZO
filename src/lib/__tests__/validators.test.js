@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildStaffCredentialsInvite,
+  generateTemporaryPassword,
   isValidEmail,
   sanitizeNextPath,
   validateCouponInput,
@@ -113,5 +115,28 @@ describe('Trenzo Admin Validators & Formatters', () => {
     expect(sanitizeNextPath('//evil.example', '/login')).toBe('/login');
     expect(sanitizeNextPath('/\\evil', '/login')).toBe('/login');
     expect(sanitizeNextPath('', '/login')).toBe('/login');
+  });
+
+  it('generates strong temporary passwords and builds staff invite mailto payload', () => {
+    const pwd = generateTemporaryPassword(12);
+    expect(pwd).toHaveLength(12);
+    expect(/[A-Z]/.test(pwd)).toBe(true);
+    expect(/[a-z]/.test(pwd)).toBe(true);
+    expect(/[0-9]/.test(pwd)).toBe(true);
+    expect(/[@#%&*!]/.test(pwd)).toBe(true);
+
+    const shortPwd = generateTemporaryPassword(4);
+    expect(shortPwd.length).toBeGreaterThanOrEqual(8);
+
+    const invite = buildStaffCredentialsInvite({
+      email: 'staff@trenzo.in',
+      fullName: 'Aarav Verma',
+      roleName: 'Operations Manager',
+      tempPassword: pwd,
+      loginUrl: 'https://trenzo.vercel.app/staff/login',
+    });
+    expect(invite.mailtoUrl).toContain('mailto:staff%40trenzo.in');
+    expect(invite.body).toContain(pwd);
+    expect(invite.body).toContain('https://trenzo.vercel.app/staff/login');
   });
 });

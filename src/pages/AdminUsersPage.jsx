@@ -1,10 +1,23 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Eye, KeyRound, Mail, Pencil, ShieldCheck, Info, UserPlus } from 'lucide-react';
+import {
+  CheckCircle2,
+  Copy,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Mail,
+  Pencil,
+  RefreshCw,
+  ShieldCheck,
+  Info,
+  UserPlus,
+} from 'lucide-react';
 import { getAuthRedirectUrl } from '../config/env';
 import { createEphemeralAuthClient, supabase, getErrorMessage } from '../lib/supabase';
 import { ADMIN_ROLE_CODES } from '../lib/rbac';
 import { recordAdminActivity } from '../lib/audit';
 import { formatDate, formatDateTime } from '../lib/formatters';
+import { buildStaffCredentialsInvite, generateTemporaryPassword } from '../lib/validators';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../layouts/PageHeader';
@@ -40,6 +53,9 @@ export function AdminUsersPage() {
     password: '',
     role_code: 'support_staff',
   });
+  const [showTempPassword, setShowTempPassword] = useState(false);
+  const [issuedCredentials, setIssuedCredentials] = useState(null);
+  const [copiedCredentials, setCopiedCredentials] = useState(false);
 
   const [profileTarget, setProfileTarget] = useState(null);
   const [profileForm, setProfileForm] = useState({ full_name: '', phone: '', is_active: true });
@@ -362,11 +378,12 @@ export function AdminUsersPage() {
       staffCreateRoles.find((r) => r.code === 'operations_manager')?.code ||
       staffCreateRoles[0]?.code ||
       'support_staff';
+    setShowTempPassword(true);
     setCreateForm({
       full_name: '',
       email: '',
       phone: '',
-      password: '',
+      password: generateTemporaryPassword(12),
       role_code: defaultRole,
     });
     setCreateOpen(true);
@@ -384,7 +401,7 @@ export function AdminUsersPage() {
     if (!fullName || !email || password.length < 8) {
       toast.error(
         'Invalid details',
-        'Full name, email, and a password of at least 8 characters are required.'
+        'Full name, email, and a temporary password of at least 8 characters are required.'
       );
       return;
     }
@@ -401,8 +418,11 @@ export function AdminUsersPage() {
         email,
         password,
         options: {
-          data: { full_name: fullName },
-          emailRedirectTo: getAuthRedirectUrl('/auth/callback?next=/staff'),
+          data: {
+            full_name: fullName,
+            must_change_password: true,
+          },
+          emailRedirectTo: getAuthRedirectUrl('/auth/callback?next=/staff/login'),
         },
       });
       if (signUpErr) throw signUpErr;
@@ -435,13 +455,22 @@ export function AdminUsersPage() {
       await recordAdminActivity('staff_account.created', 'profile', createdUser.id, {
         email,
         role_code: createForm.role_code,
+        must_change_password: true,
+      });
+
+      const assignedRoleObj = roles.find((r) => r.code === createForm.role_code);
+      setCopiedCredentials(false);
+      setIssuedCredentials({
+        email,
+        fullName,
+        roleName: assignedRoleObj?.name || createForm.role_code,
+        tempPassword: password,
+        needsEmailConfirmation: !signUpData.session,
       });
 
       toast.success(
         'Staff account created',
-        signUpData.session
-          ? `${email} assigned "${createForm.role_code}" and ready for /staff/login.`
-          : `${email} assigned "${createForm.role_code}". If email confirmation is enabled in Supabase Auth, confirm their email before login.`
+        `Temporary password ready to send to ${email}.`
       );
       setCreateOpen(false);
       await loadData();
@@ -554,17 +583,49 @@ export function AdminUsersPage() {
               placeholder="+91 98XXXXXXXX"
             />
           </div>
-          <Input
-            id="cs-password"
-            type="password"
-            label="Temporary Password"
-            required
-            minLength={8}
-            helper="Minimum 8 characters. Staff can change or reset this from /staff/profile."
-            value={createForm.password}
-            onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
-            placeholder="Minimum 8 characters"
-          />
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="cs-password"
+                className="text-xs font-semibold uppercase tracking-wide text-textSecondary"
+              >
+                Temporary Password <span className="text-danger">*</span>
+              </label>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowTempPassword((v) => !v)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-textSecondary hover:text-textPrimary"
+                >
+                  {showTempPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                  {showTempPassword ? 'Hide' : 'Show'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCreateForm((prev) => ({
+                      ...prev,
+                      password: generateTemporaryPassword(12),
+                    }))
+                  }
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Generate New
+                </button>
+              </div>
+            </div>
+            <Input
+              id="cs-password"
+              type={showTempPassword ? 'text' : 'password'}
+              required
+              minLength={8}
+              helper="Minimum 8 characters. Staff must sign in with this temporary password and set their own password before accessing the Staff Panel."
+              value={createForm.password}
+              onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
+              placeholder="Minimum 8 characters"
+            />
+          </div>
           <Select
             id="cs-role"
             label="Assign Primary Role"
@@ -579,6 +640,107 @@ export function AdminUsersPage() {
           </Select>
         </form>
       </Modal>
+
+      {/* Issued Temporary Password Modal */}
+      {(() => {
+        const invite = issuedCredentials
+          ? buildStaffCredentialsInvite({
+              email: issuedCredentials.email,
+              fullName: issuedCredentials.fullName,
+              roleName: issuedCredentials.roleName,
+              tempPassword: issuedCredentials.tempPassword,
+              loginUrl: getAuthRedirectUrl('/staff/login'),
+            })
+          : null;
+
+        return (
+          <Modal
+            open={Boolean(issuedCredentials)}
+            onClose={() => setIssuedCredentials(null)}
+            title="Send Temporary Password to Staff"
+            subtitle="Share these first-login credentials securely. Staff will be required to change their password after signing in."
+            footer={
+              <>
+                <Button
+                  variant="secondary"
+                  onClick={async () => {
+                    if (!invite?.body) return;
+                    try {
+                      await navigator.clipboard.writeText(invite.body);
+                      setCopiedCredentials(true);
+                      toast.success('Credentials copied to clipboard');
+                    } catch {
+                      toast.error('Clipboard unavailable', 'Copy the temporary password manually above.');
+                    }
+                  }}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    {copiedCredentials ? (
+                      <CheckCircle2 className="h-4 w-4 text-success" />
+                    ) : (
+                      <Copy className="h-4 w-4" />
+                    )}
+                    {copiedCredentials ? 'Copied' : 'Copy Credentials'}
+                  </span>
+                </Button>
+                {invite && (
+                  <a
+                    href={invite.mailtoUrl}
+                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-accent px-4 text-sm font-semibold text-white transition hover:opacity-90"
+                  >
+                    <Mail className="h-4 w-4" />
+                    Send Temporary Password Email
+                  </a>
+                )}
+                <Button variant="secondary" onClick={() => setIssuedCredentials(null)}>
+                  Done
+                </Button>
+              </>
+            }
+          >
+            {issuedCredentials && (
+              <div className="space-y-4">
+                <div className="rounded-xl border border-success/40 bg-success/10 p-3.5 text-xs text-success">
+                  <p className="font-semibold">
+                    Staff account created for {issuedCredentials.fullName} ({issuedCredentials.roleName})
+                  </p>
+                  <p className="mt-1">
+                    {issuedCredentials.needsEmailConfirmation
+                      ? 'Supabase sent a verification email. Once verified, they can sign in at /staff/login using this temporary password.'
+                      : 'Account is active immediately for sign-in at /staff/login.'}
+                  </p>
+                </div>
+
+                <div className="space-y-2 rounded-xl border border-border bg-surface2 p-4 text-xs">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-textMuted">Staff Email</span>
+                    <span className="font-mono font-semibold text-textPrimary">
+                      {issuedCredentials.email}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-textMuted">Temporary Password</span>
+                    <span className="rounded bg-surface1 px-2 py-1 font-mono text-sm font-bold text-accent">
+                      {issuedCredentials.tempPassword}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-textMuted">Staff Login URL</span>
+                    <span className="font-mono text-textSecondary">
+                      {getAuthRedirectUrl('/staff/login')}
+                    </span>
+                  </div>
+                </div>
+
+                <p className="text-[11px] leading-relaxed text-textMuted">
+                  When the staff member signs in with this temporary password, TRENZO will verify it
+                  and require them to choose and save a personal password before accessing any staff tools.
+                </p>
+              </div>
+            )}
+          </Modal>
+        );
+      })()}
 
       {/* Role Assignment Modal */}
       <Modal

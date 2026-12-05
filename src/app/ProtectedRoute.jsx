@@ -2,12 +2,22 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { ShieldAlert, Database, LogOut } from 'lucide-react';
 import { env } from '../config/env';
 import { useAuth } from '../hooks/useAuth';
+import { TemporaryPasswordGateScreen } from '../components/auth/TemporaryPasswordChangeForm';
 import { Button } from '../components/ui/Button';
 import { TrenzoLogo } from '../components/ui/TrenzoLogo';
 
 export function ProtectedRoute({ children, requiredPermission = null, requireSuperAdmin = false }) {
-  const { user, loading, isAuthorizedAdmin, isSuperAdmin, hasPermission, authError, signOut, roleCode } =
-    useAuth();
+  const {
+    user,
+    loading,
+    isAuthorizedAdmin,
+    isSuperAdmin,
+    mustChangePassword,
+    hasPermission,
+    authError,
+    signOut,
+    roleCode,
+  } = useAuth();
   const location = useLocation();
 
   if (!env.isConfigured) {
@@ -71,6 +81,16 @@ export function ProtectedRoute({ children, requiredPermission = null, requireSup
           </div>
         </div>
       </div>
+    );
+  }
+
+  if (mustChangePassword) {
+    return (
+      <TemporaryPasswordGateScreen
+        subtitle="Admin Security Setup"
+        portalLabel="Admin Panel"
+        description="Verify your temporary password and set a permanent password to access the Admin Panel."
+      />
     );
   }
 
