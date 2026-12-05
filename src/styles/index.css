@@ -1,0 +1,72 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ==========================================================================
+   TRENZO DESIGN TOKENS
+   Dark theme values adapted from ref/DESIGN (1).md (Graphite + Orange #FF6A1A)
+   Light theme values tuned for WCAG 2.2 AA contrast.
+   ========================================================================== */
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+  --color-bg: #0D0F12;
+  --color-surface-1: #15191E;
+  --color-surface-2: #1C2229;
+  --color-surface-3: #252C34;
+  --color-border: #303943;
+  --color-border-strong: #46515D;
+  --color-text-primary: #F5F6F7;
+  --color-text-secondary: #B5BDC6;
+  --color-text-muted: #87919C;
+  --color-accent: #FF6A1A;
+  --color-accent-hover: #E9570B;
+  --color-accent-soft: #3A2117;
+  --color-accent-text: #FFFFFF;
+  --color-success: #36B37E;
+  --color-warning: #F2B84B;
+  --color-danger: #E45B5B;
+  --color-info: #62A8E5;
+  --color-gold: #D4AF37;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --color-bg: #F4F6F8;
+  --color-surface-1: #FFFFFF;
+  --color-surface-2: #F8FAFC;
+  --color-surface-3: #EDF1F5;
+  --color-border: #D5DCE4;
+  --color-border-strong: #9AA6B4;
+  --color-text-primary: #111418;
+  --color-text-secondary: #414B57;
+  --color-text-muted: #5C6773;
+  --color-accent: #D94E04;
+  --color-accent-hover: #BA4102;
+  --color-accent-soft: #FFF1E8;
+  --color-accent-text: #FFFFFF;
+  --color-success: #18794E;
+  --color-warning: #A16207;
+  --color-danger: #C82333;
+  --color-info: #1D6FA5;
+  --color-gold: #9A7B16;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--color-bg);
+    color: var(--color-text-primary);
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+
+  /* Accessible focus ring across keyboard-navigable controls */
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

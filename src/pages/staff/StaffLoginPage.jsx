@@ -1,0 +1,114 @@
+import { useState } from 'react';
+import { Navigate, useLocation } from 'react-router-dom';
+import { AlertCircle, Lock, Moon, Sun } from 'lucide-react';
+import { env } from '../../config/env';
+import { useAuth } from '../../hooks/useAuth';
+import { useTheme } from '../../hooks/useTheme';
+import { Button } from '../../components/ui/Button';
+import { Input } from '../../components/ui/FormFields';
+import { TrenzoLogo } from '../../components/ui/TrenzoLogo';
+
+export function StaffLoginPage() {
+  const { user, isAuthorizedStaff, loading, signIn } = useAuth();
+  const { theme, toggleTheme } = useTheme();
+  const location = useLocation();
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+
+  if (!loading && user && isAuthorizedStaff) {
+    const target = location.state?.from?.pathname || '/staff';
+    return <Navigate to={target} replace />;
+  }
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (!email.trim() || !password) {
+      setError('Enter both staff email and password.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await signIn(email.trim(), password);
+    } catch (err) {
+      setError(err.message || 'Sign-in failed. Verify your credentials.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center bg-bg px-4 py-10">
+      <div className="absolute right-4 top-4">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label="Toggle color theme"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-surface1 px-3 text-xs font-medium text-textSecondary hover:bg-surface2 hover:text-textPrimary"
+        >
+          {theme === 'dark' ? <Sun className="h-4 w-4 text-warning" /> : <Moon className="h-4 w-4" />}
+          <span>{theme === 'dark' ? 'Light theme' : 'Dark theme'}</span>
+        </button>
+      </div>
+
+      <div className="w-full max-w-md rounded-2xl border border-border bg-surface1 p-6 shadow-2xl sm:p-8">
+        <TrenzoLogo subtitle="Staff Operations" />
+
+        <div className="mt-6">
+          <h1 className="font-display text-xl font-bold text-textPrimary">Staff Portal Sign In</h1>
+          <p className="mt-1 text-xs text-textSecondary">
+            Authorized Trenzo employees only (Operations, Inventory, Orders, Support & Delivery).
+          </p>
+        </div>
+
+        {error && (
+          <div
+            role="alert"
+            className="mt-4 flex items-start gap-2.5 rounded-xl border border-danger/40 bg-danger/10 p-3 text-xs text-danger"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          <Input
+            id="staff-email"
+            type="email"
+            label="Staff Email"
+            autoComplete="email"
+            required
+            placeholder="staff@trenzo.example"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            disabled={!env.isConfigured || submitting}
+          />
+          <Input
+            id="staff-password"
+            type="password"
+            label="Password"
+            autoComplete="current-password"
+            required
+            placeholder="Enter your password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            disabled={!env.isConfigured || submitting}
+          />
+          <Button type="submit" loading={submitting} disabled={!env.isConfigured} className="w-full">
+            <span className="inline-flex items-center gap-2">
+              <Lock className="h-4 w-4" /> Sign In to Staff Workspace
+            </span>
+          </Button>
+        </form>
+
+        <div className="mt-6 border-t border-border pt-4 text-[11px] leading-relaxed text-textMuted">
+          Staff accounts and permissions are provisioned centrally by Trenzo Administrators.
+          Customer accounts cannot access staff operations.
+        </div>
+      </div>
+    </div>
+  );
+}
