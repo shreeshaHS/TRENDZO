@@ -5,22 +5,28 @@ import { env } from '../config/env';
 import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../hooks/useTheme';
 import { ForgotPasswordForm } from '../components/auth/ForgotPasswordForm';
+import { TemporaryPasswordChangeForm } from '../components/auth/TemporaryPasswordChangeForm';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/FormFields';
 import { TrenzoLogo } from '../components/ui/TrenzoLogo';
 import goldLogo from '../assets/trenzo-gold-logo.png';
 
 export function LoginPage() {
-  const { user, isAuthorizedAdmin, loading, signIn } = useAuth();
+  const { user, isAuthorizedAdmin, mustChangePassword, loading, signIn } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const location = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [verifiedTempPassword, setVerifiedTempPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [forgotMode, setForgotMode] = useState(false);
 
-  if (!loading && user && isAuthorizedAdmin) {
+  const requiresTempPasswordChange = Boolean(
+    !loading && user && isAuthorizedAdmin && mustChangePassword
+  );
+
+  if (!loading && user && isAuthorizedAdmin && !mustChangePassword) {
     const target = location.state?.from?.pathname || '/admin';
     return <Navigate to={target} replace />;
   }
@@ -34,8 +40,12 @@ export function LoginPage() {
     }
     setSubmitting(true);
     try {
-      await signIn(email.trim(), password);
+      const data = await signIn(email.trim(), password);
+      if (data?.user?.user_metadata?.must_change_password) {
+        setVerifiedTempPassword(password);
+      }
     } catch (err) {
+      setVerifiedTempPassword('');
       setError(err.message || 'Sign-in failed. Verify your credentials.');
     } finally {
       setSubmitting(false);
@@ -66,10 +76,16 @@ export function LoginPage() {
 
         <div className="mt-6">
           <h1 className="font-display text-xl font-bold text-textPrimary">
-            {forgotMode ? 'Reset Admin Password' : 'Admin Sign In'}
+            {requiresTempPasswordChange
+              ? 'Change Temporary Password'
+              : forgotMode
+              ? 'Reset Admin Password'
+              : 'Admin Sign In'}
           </h1>
           <p className="mt-1 text-xs text-textSecondary">
-            {forgotMode
+            {requiresTempPasswordChange
+              ? 'Your temporary password is verified. Choose and save a permanent password to continue.'
+              : forgotMode
               ? 'Enter your authorized admin email address to receive a password reset link.'
               : 'Restricted to authorized Trenzo Super Admin and Admin accounts.'}
           </p>
@@ -88,7 +104,14 @@ export function LoginPage() {
           </div>
         )}
 
-        {forgotMode ? (
+        {requiresTempPasswordChange ? (
+          <div className="mt-5">
+            <TemporaryPasswordChangeForm
+              verifiedTemporaryPassword={verifiedTempPassword}
+              portalLabel="Admin Panel"
+            />
+          </div>
+        ) : forgotMode ? (
           <div className="mt-5">
             <ForgotPasswordForm
               initialEmail={email}

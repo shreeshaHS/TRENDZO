@@ -2,6 +2,7 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { ShieldAlert, Database, LogOut } from 'lucide-react';
 import { env } from '../config/env';
 import { useAuth } from '../hooks/useAuth';
+import { TemporaryPasswordGateScreen } from '../components/auth/TemporaryPasswordChangeForm';
 import { Button } from '../components/ui/Button';
 import { TrenzoLogo } from '../components/ui/TrenzoLogo';
 
@@ -11,6 +12,7 @@ export function StaffProtectedRoute({ children, requiredPermission = null }) {
     loading,
     isAuthorizedStaff,
     isAccountActive,
+    mustChangePassword,
     hasPermission,
     authError,
     signOut,
@@ -76,6 +78,16 @@ export function StaffProtectedRoute({ children, requiredPermission = null }) {
           </div>
         </div>
       </div>
+    );
+  }
+
+  if (mustChangePassword) {
+    return (
+      <TemporaryPasswordGateScreen
+        subtitle="Staff Security Setup"
+        portalLabel="Staff Workspace"
+        description="First-time staff accounts must verify their temporary password and save a new personal password."
+      />
     );
   }
 

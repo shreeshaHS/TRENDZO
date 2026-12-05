@@ -5,22 +5,28 @@ import { env } from '../../config/env';
 import { useAuth } from '../../hooks/useAuth';
 import { useTheme } from '../../hooks/useTheme';
 import { ForgotPasswordForm } from '../../components/auth/ForgotPasswordForm';
+import { TemporaryPasswordChangeForm } from '../../components/auth/TemporaryPasswordChangeForm';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/FormFields';
 import { TrenzoLogo } from '../../components/ui/TrenzoLogo';
 
 export function StaffLoginPage() {
-  const { user, isAuthorizedStaff, loading, signIn } = useAuth();
+  const { user, isAuthorizedStaff, mustChangePassword, loading, signIn } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const location = useLocation();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [verifiedTempPassword, setVerifiedTempPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [forgotMode, setForgotMode] = useState(false);
 
-  if (!loading && user && isAuthorizedStaff) {
+  const requiresTempPasswordChange = Boolean(
+    !loading && user && isAuthorizedStaff && mustChangePassword
+  );
+
+  if (!loading && user && isAuthorizedStaff && !mustChangePassword) {
     const target = location.state?.from?.pathname || '/staff';
     return <Navigate to={target} replace />;
   }
@@ -34,8 +40,12 @@ export function StaffLoginPage() {
     }
     setSubmitting(true);
     try {
-      await signIn(email.trim(), password);
+      const data = await signIn(email.trim(), password);
+      if (data?.user?.user_metadata?.must_change_password) {
+        setVerifiedTempPassword(password);
+      }
     } catch (err) {
+      setVerifiedTempPassword('');
       setError(err.message || 'Sign-in failed. Verify your credentials.');
     } finally {
       setSubmitting(false);
@@ -61,16 +71,29 @@ export function StaffLoginPage() {
 
         <div className="mt-6">
           <h1 className="font-display text-xl font-bold text-textPrimary">
-            {forgotMode ? 'Reset Staff Password' : 'Staff Portal Sign In'}
+            {requiresTempPasswordChange
+              ? 'Change Temporary Password'
+              : forgotMode
+              ? 'Reset Staff Password'
+              : 'Staff Portal Sign In'}
           </h1>
           <p className="mt-1 text-xs text-textSecondary">
-            {forgotMode
+            {requiresTempPasswordChange
+              ? 'Your temporary password is verified. Set and save your new password to continue.'
+              : forgotMode
               ? 'Enter your staff email address to receive a secure password reset link.'
               : 'Authorized Trenzo employees only (Operations, Inventory, Orders, Support & Delivery).'}
           </p>
         </div>
 
-        {forgotMode ? (
+        {requiresTempPasswordChange ? (
+          <div className="mt-5">
+            <TemporaryPasswordChangeForm
+              verifiedTemporaryPassword={verifiedTempPassword}
+              portalLabel="Staff Workspace"
+            />
+          </div>
+        ) : forgotMode ? (
           <div className="mt-5">
             <ForgotPasswordForm
               initialEmail={email}
