@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { env } from '../config/env';
+import { env, getAuthRedirectUrl } from '../config/env';
 import { supabase } from '../lib/supabase';
 import {
   ADMIN_ROLE_CODES,
@@ -160,7 +160,7 @@ export function AuthProvider({ children }) {
     return data;
   }, []);
 
-  const signUp = useCallback(async ({ email, password, fullName }) => {
+  const signUp = useCallback(async ({ email, password, fullName, redirectPath = '/auth/callback' }) => {
     if (!supabase) throw new Error('Supabase is not configured.');
     const { data, error } = await supabase.auth.signUp({
       email,
@@ -169,10 +169,23 @@ export function AuthProvider({ children }) {
         data: {
           full_name: fullName?.trim() || '',
         },
+        emailRedirectTo: getAuthRedirectUrl(redirectPath),
       },
     });
     if (error) throw error;
     return data;
+  }, []);
+
+  const resendVerificationEmail = useCallback(async (email, redirectPath = '/auth/callback') => {
+    if (!supabase) throw new Error('Supabase is not configured.');
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email: email.trim(),
+      options: {
+        emailRedirectTo: getAuthRedirectUrl(redirectPath),
+      },
+    });
+    if (error) throw error;
   }, []);
 
   const updateCustomerProfile = useCallback(
@@ -239,6 +252,7 @@ export function AuthProvider({ children }) {
       hasPermission,
       signIn,
       signUp,
+      resendVerificationEmail,
       updateCustomerProfile,
       signOut,
       refreshAuth: () => loadAuthorization(session?.user ?? null),
@@ -260,6 +274,7 @@ export function AuthProvider({ children }) {
       hasPermission,
       signIn,
       signUp,
+      resendVerificationEmail,
       updateCustomerProfile,
       signOut,
       loadAuthorization,

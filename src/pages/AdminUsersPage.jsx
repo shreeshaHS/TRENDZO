@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Eye, KeyRound, Mail, Pencil, ShieldCheck, Info, UserPlus } from 'lucide-react';
+import { getAuthRedirectUrl } from '../config/env';
 import { createEphemeralAuthClient, supabase, getErrorMessage } from '../lib/supabase';
 import { ADMIN_ROLE_CODES } from '../lib/rbac';
 import { recordAdminActivity } from '../lib/audit';
@@ -247,7 +248,7 @@ export function AdminUsersPage() {
   const handleSendPasswordReset = async (email) => {
     try {
       const { error: err } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/staff/login`,
+        redirectTo: getAuthRedirectUrl('/auth/callback?type=recovery&next=/staff/login'),
       });
       if (err) throw err;
       await recordAdminActivity('staff.password_reset_sent', 'profile', email);
@@ -404,7 +405,7 @@ export function AdminUsersPage() {
         password,
         options: {
           data: { full_name: fullName },
-          emailRedirectTo: `${window.location.origin}/staff/login`,
+          emailRedirectTo: getAuthRedirectUrl('/auth/callback?next=/staff'),
         },
       });
       if (signUpErr) throw signUpErr;
