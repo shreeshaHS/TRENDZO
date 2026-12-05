@@ -108,3 +108,22 @@ export function validateSafeUrl(url) {
     return false;
   }
 }
+
+/**
+ * Checks basic email format before submitting auth requests.
+ */
+export function isValidEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim());
+}
+
+/**
+ * Ensures post-auth `next` redirects stay within internal app routes.
+ */
+export function sanitizeNextPath(nextPath, fallback = '/login') {
+  if (typeof nextPath !== 'string') return fallback;
+  const trimmed = nextPath.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.includes('\\')) {
+    return fallback;
+  }
+  return trimmed;
+}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Heart, MapPin, Package, User } from 'lucide-react';
+import { Heart, KeyRound, MapPin, Package, User } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useTheme } from '../../hooks/useTheme';
 import { useToast } from '../../hooks/useToast';
@@ -17,6 +17,7 @@ export function AccountPage() {
     isAuthorizedAdmin,
     isAuthorizedStaff,
     updateCustomerProfile,
+    requestPasswordReset,
     signOut,
   } = useAuth();
   const { setTheme } = useTheme();
@@ -27,6 +28,7 @@ export function AccountPage() {
   const [preferredLanguage, setPreferredLanguage] = useState(profile?.preferred_language || 'en');
   const [preferredTheme, setPreferredTheme] = useState(profile?.preferred_theme || 'dark');
   const [saving, setSaving] = useState(false);
+  const [sendingReset, setSendingReset] = useState(false);
 
   useEffect(() => {
     setFullName(profile?.full_name || '');
@@ -174,6 +176,40 @@ export function AccountPage() {
             </Button>
           </div>
         </form>
+      </Card>
+
+      <Card
+        title="Password & Security"
+        action={<KeyRound className="h-4 w-4 text-textMuted" />}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <p className="text-sm font-medium text-textPrimary">Reset your account password</p>
+            <p className="text-xs text-textSecondary">
+              Receive a secure password reset link at <strong className="text-textPrimary">{user?.email}</strong>.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            loading={sendingReset}
+            disabled={!user?.email}
+            onClick={async () => {
+              if (!user?.email) return;
+              setSendingReset(true);
+              try {
+                await requestPasswordReset(user.email, '/account');
+                toast.success('Password reset email sent', `Check ${user.email} for your reset link.`);
+              } catch (err) {
+                toast.error('Unable to send reset email', getErrorMessage(err));
+              } finally {
+                setSendingReset(false);
+              }
+            }}
+          >
+            Send Password Reset Link
+          </Button>
+        </div>
       </Card>
     </div>
   );

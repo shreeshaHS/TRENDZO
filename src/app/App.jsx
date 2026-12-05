@@ -41,7 +41,11 @@ import { HomePage } from '../pages/store/HomePage';
 import { CatalogPage } from '../pages/store/CatalogPage';
 import { BrandsDirectoryPage } from '../pages/store/BrandsDirectoryPage';
 import { ProductDetailPage } from '../pages/store/ProductDetailPage';
-import { CustomerLoginPage, CustomerRegisterPage } from '../pages/store/CustomerAuthPages';
+import {
+  CustomerLoginPage,
+  CustomerRegisterPage,
+  ForgotPasswordPage,
+} from '../pages/store/CustomerAuthPages';
 import { WishlistPage } from '../pages/store/WishlistPage';
 import { CartPage } from '../pages/store/CartPage';
 import { CheckoutPage } from '../pages/store/CheckoutPage';
@@ -100,6 +104,7 @@ export function App() {
                   <Route path="product/:slug" element={<ProductDetailPage />} />
                   <Route path="login" element={<CustomerLoginPage />} />
                   <Route path="register" element={<CustomerRegisterPage />} />
+                  <Route path="forgot-password" element={<ForgotPasswordPage />} />
                   <Route path="cart" element={<CartPage />} />
                   <Route
                     path="wishlist"

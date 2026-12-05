@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, Lock, UserPlus } from 'lucide-react';
 import { env } from '../../config/env';
+import { isValidEmail } from '../../lib/validators';
 import { useAuth } from '../../hooks/useAuth';
+import { ForgotPasswordForm } from '../../components/auth/ForgotPasswordForm';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/FormFields';
 import { TrenzoLogo } from '../../components/ui/TrenzoLogo';
@@ -124,6 +126,15 @@ export function CustomerLoginPage() {
             onChange={(e) => setPassword(e.target.value)}
             disabled={!env.isConfigured || submitting}
           />
+          <div className="flex justify-end">
+            <Link
+              to="/forgot-password"
+              state={{ email: email.trim() }}
+              className="text-xs font-semibold text-accent hover:underline"
+            >
+              Forgot password?
+            </Link>
+          </div>
           <Button type="submit" loading={submitting} disabled={!env.isConfigured} className="w-full">
             <span className="inline-flex items-center gap-2">
               <Lock className="h-4 w-4" /> Sign In
@@ -172,7 +183,7 @@ export function CustomerRegisterPage() {
       setError('Full name is required.');
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    if (!isValidEmail(email)) {
       setError('Enter a valid email address.');
       return;
     }
@@ -299,6 +310,38 @@ export function CustomerRegisterPage() {
             Sign in
           </Link>
         </p>
+      </div>
+    </div>
+  );
+}
+
+export function ForgotPasswordPage() {
+  const { user, loading } = useAuth();
+  const location = useLocation();
+
+  if (!loading && user) {
+    return <Navigate to="/account" replace />;
+  }
+
+  const initialEmail =
+    typeof location.state?.email === 'string' ? location.state.email : '';
+
+  return (
+    <div className="mx-auto flex max-w-md flex-col justify-center px-4 py-14">
+      <div className="rounded-2xl border border-border bg-surface1 p-6 shadow-xl sm:p-8">
+        <TrenzoLogo subtitle="Account Recovery" />
+        <h1 className="mt-5 font-display text-2xl font-bold text-textPrimary">Forgot Password</h1>
+        <p className="mt-1 mb-5 text-xs text-textSecondary">
+          Enter your registered email address and we&apos;ll send you a secure link to reset your password.
+        </p>
+
+        <ForgotPasswordForm
+          initialEmail={initialEmail}
+          emailInputId="cust-forgot-email"
+          nextPath="/login"
+          backTo="/login"
+          backLabel="Back to Sign In"
+        />
       </div>
     </div>
   );
