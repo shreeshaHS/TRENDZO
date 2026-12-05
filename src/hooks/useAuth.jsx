@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { env, getAuthRedirectUrl } from '../config/env';
 import { supabase } from '../lib/supabase';
+import { isValidEmail, sanitizeNextPath } from '../lib/validators';
 import {
   ADMIN_ROLE_CODES,
   STAFF_ROLE_CODES,
@@ -178,14 +179,39 @@ export function AuthProvider({ children }) {
 
   const resendVerificationEmail = useCallback(async (email, redirectPath = '/auth/callback') => {
     if (!supabase) throw new Error('Supabase is not configured.');
+    const trimmedEmail = String(email || '').trim();
+    if (!isValidEmail(trimmedEmail)) throw new Error('Enter a valid email address.');
     const { error } = await supabase.auth.resend({
       type: 'signup',
-      email: email.trim(),
+      email: trimmedEmail,
       options: {
         emailRedirectTo: getAuthRedirectUrl(redirectPath),
       },
     });
     if (error) throw error;
+  }, []);
+
+  const requestPasswordReset = useCallback(async (email, nextPath = '/login') => {
+    if (!supabase) throw new Error('Supabase is not configured.');
+    const trimmedEmail = String(email || '').trim();
+    if (!isValidEmail(trimmedEmail)) throw new Error('Enter a valid email address.');
+    const safeNext = sanitizeNextPath(nextPath, '/login');
+    const { error } = await supabase.auth.resetPasswordForEmail(trimmedEmail, {
+      redirectTo: getAuthRedirectUrl(
+        `/auth/callback?type=recovery&next=${encodeURIComponent(safeNext)}`
+      ),
+    });
+    if (error) throw error;
+  }, []);
+
+  const updatePassword = useCallback(async (newPassword) => {
+    if (!supabase) throw new Error('Supabase is not configured.');
+    if (!newPassword || newPassword.length < 8) {
+      throw new Error('Password must be at least 8 characters long.');
+    }
+    const { data, error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) throw error;
+    return data;
   }, []);
 
   const updateCustomerProfile = useCallback(
@@ -232,6 +258,11 @@ export function AuthProvider({ children }) {
     [isAuthorizedStaff, isSuperAdmin, permissions]
   );
 
+  const refreshAuth = useCallback(
+    () => loadAuthorization(session?.user ?? null),
+    [loadAuthorization, session?.user]
+  );
+
   const value = useMemo(
     () => ({
       session,
@@ -253,9 +284,11 @@ export function AuthProvider({ children }) {
       signIn,
       signUp,
       resendVerificationEmail,
+      requestPasswordReset,
+      updatePassword,
       updateCustomerProfile,
       signOut,
-      refreshAuth: () => loadAuthorization(session?.user ?? null),
+      refreshAuth,
     }),
     [
       session,
@@ -275,9 +308,11 @@ export function AuthProvider({ children }) {
       signIn,
       signUp,
       resendVerificationEmail,
+      requestPasswordReset,
+      updatePassword,
       updateCustomerProfile,
       signOut,
-      loadAuthorization,
+      refreshAuth,
     ]
   );
 

@@ -4,6 +4,7 @@ import { Lock, Moon, Sun, AlertCircle } from 'lucide-react';
 import { env } from '../config/env';
 import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../hooks/useTheme';
+import { ForgotPasswordForm } from '../components/auth/ForgotPasswordForm';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/FormFields';
 import { TrenzoLogo } from '../components/ui/TrenzoLogo';
@@ -17,6 +18,7 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [forgotMode, setForgotMode] = useState(false);
 
   if (!loading && user && isAuthorizedAdmin) {
     const target = location.state?.from?.pathname || '/admin';
@@ -63,9 +65,13 @@ export function LoginPage() {
         </div>
 
         <div className="mt-6">
-          <h1 className="font-display text-xl font-bold text-textPrimary">Admin Sign In</h1>
+          <h1 className="font-display text-xl font-bold text-textPrimary">
+            {forgotMode ? 'Reset Admin Password' : 'Admin Sign In'}
+          </h1>
           <p className="mt-1 text-xs text-textSecondary">
-            Restricted to authorized Trenzo Super Admin and Admin accounts.
+            {forgotMode
+              ? 'Enter your authorized admin email address to receive a password reset link.'
+              : 'Restricted to authorized Trenzo Super Admin and Admin accounts.'}
           </p>
         </div>
 
@@ -82,50 +88,78 @@ export function LoginPage() {
           </div>
         )}
 
-        {error && (
-          <div
-            role="alert"
-            className="mt-4 flex items-start gap-2.5 rounded-xl border border-danger/40 bg-danger/10 p-3 text-xs text-danger"
-          >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{error}</span>
+        {forgotMode ? (
+          <div className="mt-5">
+            <ForgotPasswordForm
+              initialEmail={email}
+              emailInputId="admin-forgot-email"
+              emailLabel="Admin Email"
+              emailPlaceholder="admin@trenzo.example"
+              nextPath="/admin/login"
+              onBack={() => setForgotMode(false)}
+              backLabel="Back to Admin Sign In"
+            />
           </div>
-        )}
+        ) : (
+          <>
+            {error && (
+              <div
+                role="alert"
+                className="mt-4 flex items-start gap-2.5 rounded-xl border border-danger/40 bg-danger/10 p-3 text-xs text-danger"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-          <Input
-            id="admin-email"
-            type="email"
-            label="Admin Email"
-            autoComplete="email"
-            required
-            placeholder="admin@trenzo.example"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            disabled={!env.isConfigured || submitting}
-          />
-          <Input
-            id="admin-password"
-            type="password"
-            label="Password"
-            autoComplete="current-password"
-            required
-            placeholder="Enter your password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            disabled={!env.isConfigured || submitting}
-          />
-          <Button
-            type="submit"
-            loading={submitting}
-            disabled={!env.isConfigured}
-            className="w-full"
-          >
-            <span className="inline-flex items-center gap-2">
-              <Lock className="h-4 w-4" /> Sign In to Admin Panel
-            </span>
-          </Button>
-        </form>
+            <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+              <Input
+                id="admin-email"
+                type="email"
+                label="Admin Email"
+                autoComplete="email"
+                required
+                placeholder="admin@trenzo.example"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                disabled={!env.isConfigured || submitting}
+              />
+              <Input
+                id="admin-password"
+                type="password"
+                label="Password"
+                autoComplete="current-password"
+                required
+                placeholder="Enter your password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                disabled={!env.isConfigured || submitting}
+              />
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setForgotMode(true);
+                  }}
+                  className="text-xs font-semibold text-accent hover:underline"
+                >
+                  Forgot password?
+                </button>
+              </div>
+              <Button
+                type="submit"
+                loading={submitting}
+                disabled={!env.isConfigured}
+                className="w-full"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Lock className="h-4 w-4" /> Sign In to Admin Panel
+                </span>
+              </Button>
+            </form>
+          </>
+        )}
 
         <div className="mt-6 border-t border-border pt-4 text-[11px] leading-relaxed text-textMuted">
           Public registration cannot grant admin access. First Super Admin accounts must be

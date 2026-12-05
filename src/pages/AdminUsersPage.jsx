@@ -15,7 +15,7 @@ import { Modal } from '../components/ui/Modal';
 import { Checkbox, Input, Select } from '../components/ui/FormFields';
 
 export function AdminUsersPage() {
-  const { user, isSuperAdmin, hasPermission } = useAuth();
+  const { user, isSuperAdmin, hasPermission, requestPasswordReset } = useAuth();
   const canManageStaff = isSuperAdmin || hasPermission('staff_admin.write');
   const toast = useToast();
 
@@ -247,10 +247,7 @@ export function AdminUsersPage() {
 
   const handleSendPasswordReset = async (email) => {
     try {
-      const { error: err } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: getAuthRedirectUrl('/auth/callback?type=recovery&next=/staff/login'),
-      });
-      if (err) throw err;
+      await requestPasswordReset(email, '/staff/login');
       await recordAdminActivity('staff.password_reset_sent', 'profile', email);
       toast.success('Password reset email triggered', `Sent to ${email}`);
     } catch (err) {

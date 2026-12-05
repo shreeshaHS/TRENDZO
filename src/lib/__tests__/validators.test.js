@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isValidEmail,
+  sanitizeNextPath,
   validateCouponInput,
   validatePincode,
   validateProductInput,
@@ -96,5 +98,20 @@ describe('Trenzo Admin Validators & Formatters', () => {
     expect(slugify('Clothing & Fashion!')).toBe('clothing-fashion');
     expect(calculateDiscountPercent(1000, 750)).toBe(25);
     expect(calculateDiscountPercent(1000, 1000)).toBe(0);
+  });
+
+  it('validates email addresses and sanitizes post-auth redirect paths', () => {
+    expect(isValidEmail('customer@trenzo.in')).toBe(true);
+    expect(isValidEmail('  user.name+tag@example.co.in  ')).toBe(true);
+    expect(isValidEmail('invalid-email')).toBe(false);
+    expect(isValidEmail('missing@domain')).toBe(false);
+    expect(isValidEmail('')).toBe(false);
+
+    expect(sanitizeNextPath('/staff/login')).toBe('/staff/login');
+    expect(sanitizeNextPath('/account')).toBe('/account');
+    expect(sanitizeNextPath('https://evil.example/phish', '/login')).toBe('/login');
+    expect(sanitizeNextPath('//evil.example', '/login')).toBe('/login');
+    expect(sanitizeNextPath('/\\evil', '/login')).toBe('/login');
+    expect(sanitizeNextPath('', '/login')).toBe('/login');
   });
 });
