@@ -186,6 +186,7 @@ export function App() {
                   <Route path="suppliers" element={<Guarded permission="suppliers.read"><SuppliersPage /></Guarded>} />
                   <Route path="orders" element={<Guarded permission="orders.read"><OrdersPage /></Guarded>} />
                   <Route path="orders/:id" element={<Guarded permission="orders.read"><OrderDetailPage /></Guarded>} />
+                  <Route path="deliveries" element={<Guarded permission="delivery.read"><StaffDeliveriesPage /></Guarded>} />
                   <Route path="customers" element={<Guarded permission="customers.read"><CustomersPage /></Guarded>} />
                   <Route path="coupons" element={<Guarded permission="marketing.read"><CouponsPage /></Guarded>} />
                   <Route path="promotions" element={<Guarded permission="marketing.read"><PromotionsPage /></Guarded>} />

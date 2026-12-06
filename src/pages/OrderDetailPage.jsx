@@ -13,6 +13,7 @@ import { Button } from '../components/ui/Button';
 import { Badge, statusToTone } from '../components/ui/Badge';
 import { ErrorBanner, LoadingSkeleton } from '../components/ui/StateViews';
 import { Select, Textarea } from '../components/ui/FormFields';
+import { OrderShipmentsCard } from '../components/delivery/OrderShipmentsCard';
 
 export function OrderDetailPage() {
   const { id } = useParams();
@@ -196,6 +197,8 @@ export function OrderDetailPage() {
               </div>
             </div>
           </Card>
+
+          <OrderShipmentsCard order={order} onShipmentChanged={loadOrder} />
 
           <Card title="Order Status History">
             {history.length === 0 ? (

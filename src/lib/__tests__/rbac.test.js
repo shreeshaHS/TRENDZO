@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { isValidOrderTransition, resolveEffectivePermissions } from '../rbac';
+import {
+  getAllowedNextShipmentStatuses,
+  isValidOrderTransition,
+  isValidShipmentTransition,
+  resolveEffectivePermissions,
+} from '../rbac';
 
 describe('resolveEffectivePermissions', () => {
   const allPerms = [
@@ -103,5 +108,29 @@ describe('isValidOrderTransition', () => {
     expect(isValidOrderTransition('returned', 'shipped')).toBe(false);
     expect(isValidOrderTransition('delivered', 'pending')).toBe(false);
     expect(isValidOrderTransition('', 'confirmed')).toBe(false);
+  });
+});
+
+describe('shipment transition helpers', () => {
+  it('allows valid forward shipment progression and retry from failed_attempt', () => {
+    expect(isValidShipmentTransition('pending', 'packed')).toBe(true);
+    expect(isValidShipmentTransition('dispatched', 'in_transit')).toBe(true);
+    expect(isValidShipmentTransition('out_for_delivery', 'delivered')).toBe(true);
+    expect(isValidShipmentTransition('out_for_delivery', 'failed_attempt')).toBe(true);
+    expect(isValidShipmentTransition('failed_attempt', 'out_for_delivery')).toBe(true);
+    expect(isValidShipmentTransition('delivered', 'delivered')).toBe(true);
+  });
+
+  it('blocks backward shipment transitions once delivered or returned', () => {
+    expect(isValidShipmentTransition('delivered', 'pending')).toBe(false);
+    expect(isValidShipmentTransition('delivered', 'out_for_delivery')).toBe(false);
+    expect(isValidShipmentTransition('returned', 'delivered')).toBe(false);
+  });
+
+  it('returns allowed next shipment statuses starting with current status', () => {
+    const nextFromOut = getAllowedNextShipmentStatuses('out_for_delivery');
+    expect(nextFromOut[0]).toBe('out_for_delivery');
+    expect(nextFromOut).toContain('delivered');
+    expect(nextFromOut).toContain('failed_attempt');
   });
 });
