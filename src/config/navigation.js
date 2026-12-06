@@ -57,6 +57,7 @@ export const ADMIN_NAV_GROUPS = [
     label: 'Sales Operations',
     items: [
       { to: '/admin/orders', label: 'Orders', icon: ShoppingCart, permission: 'orders.read' },
+      { to: '/admin/deliveries', label: 'Deliveries & Shipments', icon: Truck, permission: 'delivery.read' },
       { to: '/admin/customers', label: 'Customers', icon: Users, permission: 'customers.read' },
     ],
   },

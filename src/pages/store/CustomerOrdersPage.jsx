@@ -3,7 +3,9 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Package } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { formatDateTime, formatINR } from '../../lib/formatters';
+import { fetchOrderShipments } from '../../lib/delivery';
 import { getErrorMessage, supabase } from '../../lib/supabase';
+import { ShipmentTrackingView } from '../../components/delivery/ShipmentTrackingView';
 import { Button } from '../../components/ui/Button';
 import { Badge, statusToTone } from '../../components/ui/Badge';
 import { Card } from '../../components/ui/Card';
@@ -112,6 +114,7 @@ function CustomerOrdersListView({ userId }) {
 function CustomerOrderDetailView({ orderId, userId }) {
   const [order, setOrder] = useState(null);
   const [items, setItems] = useState([]);
+  const [shipments, setShipments] = useState([]);
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -121,7 +124,7 @@ function CustomerOrderDetailView({ orderId, userId }) {
     setLoading(true);
     setError(null);
     try {
-      const [{ data: ord, error: oErr }, { data: itemRows, error: iErr }, { data: histRows, error: hErr }] =
+      const [{ data: ord, error: oErr }, { data: itemRows, error: iErr }, { data: histRows, error: hErr }, shipRows] =
         await Promise.all([
           supabase
             .from('orders')
@@ -135,12 +138,14 @@ function CustomerOrderDetailView({ orderId, userId }) {
             .select('*')
             .eq('order_id', orderId)
             .order('created_at', { ascending: false }),
+          fetchOrderShipments(orderId).catch(() => []),
         ]);
       if (oErr) throw oErr;
       if (iErr) throw iErr;
       if (hErr) throw hErr;
       setOrder(ord);
       setItems(itemRows || []);
+      setShipments(shipRows || []);
       setHistory(histRows || []);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -216,7 +221,23 @@ function CustomerOrderDetailView({ orderId, userId }) {
             </ul>
           </Card>
 
-          <Card title="Tracking Timeline" subtitle="Live status updates recorded in order_status_history">
+          <Card title="Shipment & Delivery Tracking" subtitle="Real-time parcel progress and courier updates">
+            {shipments.length === 0 ? (
+              <p className="text-xs text-textMuted">
+                Your order has not been assigned a tracking shipment yet. Tracking details will appear here once packed.
+              </p>
+            ) : (
+              <div className="space-y-4">
+                {shipments.map((ship) => (
+                  <div key={ship.id} className="rounded-xl border border-border bg-surface2/50 p-4">
+                    <ShipmentTrackingView shipment={ship} events={ship.shipment_events || []} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <Card title="Order Status Timeline" subtitle="Order milestones recorded for your purchase">
             {history.length === 0 ? (
               <p className="text-xs text-textMuted">No status updates recorded yet.</p>
             ) : (

@@ -29,20 +29,26 @@ export function statusToTone(status) {
     case 'success':
       return 'success';
     case 'pending':
+    case 'packed':
     case 'draft':
     case 'processing':
     case 'confirmed':
     case 'warning':
       return 'warning';
     case 'shipped':
+    case 'dispatched':
+    case 'in_transit':
     case 'info':
       return 'info';
+    case 'out_for_delivery':
+      return 'accent';
     case 'inactive':
     case 'archived':
       return 'neutral';
     case 'rejected':
     case 'cancelled':
     case 'failed':
+    case 'failed_attempt':
     case 'returned':
     case 'error':
       return 'danger';

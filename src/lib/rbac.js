@@ -29,6 +29,26 @@ export const SHIPMENT_STATUSES = [
   'returned',
 ];
 
+export const DELIVERY_PROGRESS_STEPS = [
+  'pending',
+  'packed',
+  'dispatched',
+  'in_transit',
+  'out_for_delivery',
+  'delivered',
+];
+
+export const SHIPMENT_TRANSITIONS = {
+  pending: ['packed', 'dispatched', 'in_transit', 'out_for_delivery'],
+  packed: ['dispatched', 'in_transit', 'out_for_delivery', 'delivered'],
+  dispatched: ['in_transit', 'out_for_delivery', 'delivered', 'failed_attempt', 'returned'],
+  in_transit: ['out_for_delivery', 'delivered', 'failed_attempt', 'returned'],
+  out_for_delivery: ['delivered', 'failed_attempt', 'returned'],
+  failed_attempt: ['out_for_delivery', 'delivered', 'returned'],
+  delivered: ['returned'],
+  returned: [],
+};
+
 /**
  * Resolves effective permission codes using strict precedence:
  * 1. Inactive profile or inactive role -> []
@@ -79,4 +99,16 @@ export function isValidOrderTransition(fromStatus, toStatus) {
   if (fromStatus === toStatus) return true;
   const allowed = ORDER_TRANSITIONS[fromStatus] || [];
   return allowed.includes(toStatus);
+}
+
+export function isValidShipmentTransition(fromStatus, toStatus) {
+  if (!fromStatus || !toStatus) return false;
+  if (fromStatus === toStatus) return true;
+  const allowed = SHIPMENT_TRANSITIONS[fromStatus] || [];
+  return allowed.includes(toStatus);
+}
+
+export function getAllowedNextShipmentStatuses(currentStatus) {
+  if (!currentStatus) return SHIPMENT_STATUSES;
+  return [currentStatus, ...(SHIPMENT_TRANSITIONS[currentStatus] || [])];
 }

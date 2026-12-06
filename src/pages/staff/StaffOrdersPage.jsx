@@ -14,6 +14,7 @@ import { Button } from '../../components/ui/Button';
 import { Badge, statusToTone } from '../../components/ui/Badge';
 import { Select, Textarea } from '../../components/ui/FormFields';
 import { ErrorBanner, LoadingSkeleton } from '../../components/ui/StateViews';
+import { OrderShipmentsCard } from '../../components/delivery/OrderShipmentsCard';
 
 export function StaffOrdersPage() {
   const { id } = useParams();
@@ -344,6 +345,8 @@ function StaffOrderDetailView({ orderId }) {
               <span>{formatINR(order.grand_total)}</span>
             </div>
           </Card>
+
+          <OrderShipmentsCard order={order} onShipmentChanged={loadOrder} />
 
           <Card title="Status History">
             {history.length === 0 ? (
