@@ -2,8 +2,9 @@
 
 > **Project:** Trenzo — Multi-brand, multi-category Pan-India e-commerce marketplace
 > **Tagline:** Everything You Need, All in One Place.
-> **Status:** Pre-implementation / Repository & reference audit completed; awaiting owner decisions.
-> **Last Updated:** 2026-12-03
+> **Canonical Production URL (`VITE_APP_URL`):** `https://trendzo-brown.vercel.app`
+> **Status:** Phases 1–4 Live; Phase 5 (Razorpay, Automatic Payment Verification, GST, Invoices, Production Config) Implemented & Ready for SQL Migration + Edge Function Secrets
+> **Last Updated:** 2026-12-07
 
 ---
 

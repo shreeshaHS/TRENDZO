@@ -26,6 +26,8 @@ export function statusToTone(status) {
     case 'approved':
     case 'delivered':
     case 'paid':
+    case 'processed':
+    case 'issued':
     case 'success':
       return 'success';
     case 'pending':
@@ -33,17 +35,23 @@ export function statusToTone(status) {
     case 'draft':
     case 'processing':
     case 'confirmed':
+    case 'partially_refunded':
+    case 'credit_note':
     case 'warning':
       return 'warning';
     case 'shipped':
     case 'dispatched':
     case 'in_transit':
+    case 'authorized':
+    case 'received':
     case 'info':
       return 'info';
     case 'out_for_delivery':
       return 'accent';
     case 'inactive':
     case 'archived':
+    case 'ignored':
+    case 'refunded':
       return 'neutral';
     case 'rejected':
     case 'cancelled':

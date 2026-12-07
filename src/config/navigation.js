@@ -23,6 +23,8 @@ import {
   Headset,
   BarChart3,
   UserCog,
+  CreditCard,
+  FileText,
 } from 'lucide-react';
 
 export const ADMIN_NAV_GROUPS = [
@@ -74,6 +76,8 @@ export const ADMIN_NAV_GROUPS = [
     id: 'finance',
     label: 'Finance & Shipping',
     items: [
+      { to: '/admin/payments', label: 'Payments & Refunds', icon: CreditCard, permission: 'payments.read' },
+      { to: '/admin/invoices', label: 'Tax Invoices', icon: FileText, permission: 'invoices.read' },
       { to: '/admin/tax-settings', label: 'Tax & GST Settings', icon: ReceiptIndianRupee, permission: 'tax.read' },
       { to: '/admin/shipping-settings', label: 'Shipping Settings', icon: MapPin, permission: 'shipping.read' },
     ],

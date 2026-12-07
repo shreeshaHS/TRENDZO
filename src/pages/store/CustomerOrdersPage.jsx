@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Package } from 'lucide-react';
+import { ArrowLeft, CreditCard, FileDown, Package, RefreshCw } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
+import { useToast } from '../../hooks/useToast';
 import { formatDateTime, formatINR } from '../../lib/formatters';
 import { fetchOrderShipments } from '../../lib/delivery';
+import { downloadInvoicePdf, fetchOrderInvoice } from '../../lib/invoices';
+import { executeRazorpayCheckout } from '../../lib/razorpay';
 import { getErrorMessage, supabase } from '../../lib/supabase';
 import { ShipmentTrackingView } from '../../components/delivery/ShipmentTrackingView';
 import { Button } from '../../components/ui/Button';
@@ -112,11 +115,16 @@ function CustomerOrdersListView({ userId }) {
 }
 
 function CustomerOrderDetailView({ orderId, userId }) {
+  const toast = useToast();
   const [order, setOrder] = useState(null);
   const [items, setItems] = useState([]);
   const [shipments, setShipments] = useState([]);
+  const [payments, setPayments] = useState([]);
+  const [refunds, setRefunds] = useState([]);
+  const [invoice, setInvoice] = useState(null);
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [retryingPayment, setRetryingPayment] = useState(false);
   const [error, setError] = useState(null);
 
   const loadOrder = useCallback(async () => {
@@ -124,28 +132,51 @@ function CustomerOrderDetailView({ orderId, userId }) {
     setLoading(true);
     setError(null);
     try {
-      const [{ data: ord, error: oErr }, { data: itemRows, error: iErr }, { data: histRows, error: hErr }, shipRows] =
-        await Promise.all([
-          supabase
-            .from('orders')
-            .select('*')
-            .eq('id', orderId)
-            .eq('customer_id', userId)
-            .maybeSingle(),
-          supabase.from('order_items').select('*').eq('order_id', orderId).order('created_at'),
-          supabase
-            .from('order_status_history')
-            .select('*')
-            .eq('order_id', orderId)
-            .order('created_at', { ascending: false }),
-          fetchOrderShipments(orderId).catch(() => []),
-        ]);
+      const [
+        { data: ord, error: oErr },
+        { data: itemRows, error: iErr },
+        { data: histRows, error: hErr },
+        shipRows,
+        payRes,
+        refRes,
+        invRow,
+      ] = await Promise.all([
+        supabase
+          .from('orders')
+          .select('*')
+          .eq('id', orderId)
+          .eq('customer_id', userId)
+          .maybeSingle(),
+        supabase.from('order_items').select('*').eq('order_id', orderId).order('created_at'),
+        supabase
+          .from('order_status_history')
+          .select('*')
+          .eq('order_id', orderId)
+          .order('created_at', { ascending: false }),
+        fetchOrderShipments(orderId).catch(() => []),
+        supabase
+          .from('payments')
+          .select('*')
+          .eq('order_id', orderId)
+          .order('created_at', { ascending: false })
+          .then((r) => (r.error ? [] : r.data || [])),
+        supabase
+          .from('refunds')
+          .select('*')
+          .eq('order_id', orderId)
+          .order('created_at', { ascending: false })
+          .then((r) => (r.error ? [] : r.data || [])),
+        fetchOrderInvoice(orderId).catch(() => null),
+      ]);
       if (oErr) throw oErr;
       if (iErr) throw iErr;
       if (hErr) throw hErr;
       setOrder(ord);
       setItems(itemRows || []);
       setShipments(shipRows || []);
+      setPayments(payRes);
+      setRefunds(refRes);
+      setInvoice(invRow);
       setHistory(histRows || []);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -153,6 +184,31 @@ function CustomerOrderDetailView({ orderId, userId }) {
       setLoading(false);
     }
   }, [orderId, userId]);
+
+  const handleRetryPayment = async () => {
+    if (!order) return;
+    setRetryingPayment(true);
+    try {
+      await executeRazorpayCheckout({
+        createOrderPayload: { orderId: order.id, paymentMethod: 'razorpay' },
+        onVerified: async () => {
+          toast.success('Payment verified!');
+          await loadOrder();
+        },
+        onFailed: async ({ error: errMsg }) => {
+          toast.error('Payment failed', errMsg);
+          await loadOrder();
+        },
+        onDismissed: async () => {
+          await loadOrder();
+        },
+      });
+    } catch (err) {
+      toast.error('Unable to start payment', getErrorMessage(err));
+    } finally {
+      setRetryingPayment(false);
+    }
+  };
 
   useEffect(() => {
     loadOrder();
@@ -269,7 +325,7 @@ function CustomerOrderDetailView({ orderId, userId }) {
             {addr.phone && <p className="mt-1 text-xs text-textMuted">Phone: {addr.phone}</p>}
           </Card>
 
-          <Card title="Totals Summary">
+          <Card title="Totals & GST Summary">
             <div className="space-y-2 text-xs tabular-nums">
               <div className="flex justify-between text-textSecondary">
                 <span>Subtotal</span>
@@ -281,18 +337,122 @@ function CustomerOrderDetailView({ orderId, userId }) {
                   <span>-{formatINR(order.discount_amount)}</span>
                 </div>
               )}
-              <div className="flex justify-between text-textSecondary">
-                <span>Tax</span>
-                <span>{formatINR(order.tax_amount)}</span>
-              </div>
+              {Number(order.taxable_amount) > 0 && (
+                <div className="flex justify-between text-textMuted">
+                  <span>Taxable Value ({order.tax_mode === 'inclusive' ? 'Incl.' : 'Excl.'})</span>
+                  <span>{formatINR(order.taxable_amount)}</span>
+                </div>
+              )}
+              {Number(order.cgst_total) > 0 && (
+                <div className="flex justify-between text-textSecondary">
+                  <span>CGST</span>
+                  <span>{formatINR(order.cgst_total)}</span>
+                </div>
+              )}
+              {Number(order.sgst_total) > 0 && (
+                <div className="flex justify-between text-textSecondary">
+                  <span>SGST</span>
+                  <span>{formatINR(order.sgst_total)}</span>
+                </div>
+              )}
+              {Number(order.igst_total) > 0 && (
+                <div className="flex justify-between text-textSecondary">
+                  <span>IGST</span>
+                  <span>{formatINR(order.igst_total)}</span>
+                </div>
+              )}
+              {Number(order.cgst_total) === 0 && Number(order.igst_total) === 0 && (
+                <div className="flex justify-between text-textSecondary">
+                  <span>Tax</span>
+                  <span>{formatINR(order.tax_amount)}</span>
+                </div>
+              )}
               <div className="flex justify-between text-textSecondary">
                 <span>Shipping</span>
                 <span>{formatINR(order.shipping_amount)}</span>
               </div>
+              {Number(order.shipping_tax_amount) > 0 && (
+                <div className="flex justify-between text-textSecondary">
+                  <span>Shipping GST</span>
+                  <span>{formatINR(order.shipping_tax_amount)}</span>
+                </div>
+              )}
               <div className="flex justify-between border-t border-border pt-2 text-sm font-bold text-textPrimary">
                 <span>Grand Total</span>
                 <span>{formatINR(order.grand_total)}</span>
               </div>
+            </div>
+          </Card>
+
+          <Card title="Payment, Refunds & Invoice" action={<CreditCard className="h-4 w-4 text-textMuted" />}>
+            <div className="space-y-3 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone={statusToTone(order.payment_status)}>{order.payment_status}</Badge>
+                {order.payment_method && (
+                  <Badge tone="neutral">{String(order.payment_method).toUpperCase()}</Badge>
+                )}
+              </div>
+
+              {order.razorpay_payment_id && (
+                <p className="font-mono text-[11px] text-textMuted">
+                  Payment Ref: {order.razorpay_payment_id}
+                </p>
+              )}
+
+              {order.payment_method !== 'cod' &&
+                ['pending', 'failed'].includes(order.payment_status) &&
+                !['cancelled', 'returned'].includes(order.status) && (
+                  <Button size="sm" onClick={handleRetryPayment} loading={retryingPayment} className="w-full">
+                    <span className="inline-flex items-center gap-1.5">
+                      <RefreshCw className="h-3.5 w-3.5" /> Pay Now / Retry Payment
+                    </span>
+                  </Button>
+                )}
+
+              {invoice ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="w-full"
+                  onClick={() => downloadInvoicePdf(invoice, order.order_number)}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <FileDown className="h-3.5 w-3.5" /> Download Tax Invoice ({invoice.invoice_number})
+                  </span>
+                </Button>
+              ) : (
+                <p className="text-[11px] text-textMuted">
+                  Tax invoice will become available according to order confirmation / delivery workflow.
+                </p>
+              )}
+
+              {payments.length > 0 && (
+                <div className="space-y-1.5 border-t border-border pt-2">
+                  <p className="font-semibold text-textPrimary">Payment History</p>
+                  {payments.map((p) => (
+                    <div key={p.id} className="flex items-center justify-between text-[11px] text-textSecondary">
+                      <span>{p.payment_method || p.provider} ({p.status})</span>
+                      <span className="tabular-nums">{formatINR(p.amount)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {refunds.length > 0 && (
+                <div className="space-y-1.5 border-t border-border pt-2">
+                  <p className="font-semibold text-textPrimary">Refund Updates</p>
+                  {refunds.map((rf) => (
+                    <div key={rf.id} className="flex items-center justify-between text-[11px]">
+                      <span className="text-textSecondary">
+                        {rf.razorpay_refund_id || 'Refund'} ({rf.status})
+                      </span>
+                      <span className="font-semibold text-success tabular-nums">
+                        {formatINR(rf.amount)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </Card>
         </div>

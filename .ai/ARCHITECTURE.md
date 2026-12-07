@@ -1,38 +1,40 @@
 # ARCHITECTURE.md
 
-> **Status:** PHASE 1 (Admin) + PHASE 2 (Customer Website) + PHASE 3 (Staff Panel & Management System) IMPLEMENTED
-> **Last Updated:** 2026-12-04
+> **Status:** PHASES 1–4 COMPLETE + PHASE 5 PAYMENTS, GST ENGINE, INVOICES & PRODUCTION CONFIG IMPLEMENTED
+> **Last Updated:** 2026-12-07
 
 ---
 
-## 1. Unified Frontend + Supabase Topology
-- **Frontend:** Single React 18 + Vite 7 + JavaScript + Tailwind CSS 3 application sharing one design system (`src/styles/index.css`) and one Supabase client (`src/lib/supabase.js`).
-- **Three Isolated Route Experiences:**
-  - **Customer Website (`/`, `/shop`, `/search`, `/category/:slug`, `/brands`, `/brands/:slug`, `/product/:slug`, `/login`, `/register`, `/cart`, `/wishlist`, `/checkout`, `/order-success/:orderId`, `/account/*`):** Wrapped in `StoreLayout`, `CartProvider`, `WishlistProvider`, and `StoreProtectedRoute`.
-  - **Staff Panel (`/staff/login`, `/staff/*`):** Wrapped in `StaffProtectedRoute` (`isAuthorizedStaff` + `isAccountActive` + granular `hasPermission`) and `StaffLayout`. Supports 5 staff-tier roles (`operations_manager`, `inventory_staff`, `order_staff`, `support_staff`, `delivery_staff`) plus optional read/admin cross-entry via active `isAuthorizedStaff`.
-  - **Phase 1 Admin Panel (`/admin/*`):** Wrapped in `ProtectedRoute` (`isAuthorizedAdmin` + `hasPermission`) and `AdminLayout` — preserved and extended with staff role/override management and `/admin/staff-tasks`.
-- **RBAC Resolution Precedence (`src/lib/rbac.js` + `useAuth.jsx` + `has_permission` RPC):**
-  - Inactive profiles or inactive role assignments receive `[]`.
-  - `super_admin` receives all permissions.
-  - Otherwise: `role_permissions` + per-user `grant` overrides (`user_permission_overrides`), minus per-user `deny` overrides (`deny` > `grant` > role).
-- **Trusted Business Logic Boundary:** Sensitive operations (atomic stock adjustments, validated order state transitions, shipment status + immutable event recording, coupon validation, idempotent customer checkout, role assignment, permission checks, staff member listing) execute inside `SECURITY DEFINER` PostgreSQL RPCs with RLS enforcement.
+## 1. Unified Frontend + Supabase + Edge Functions Topology
+- **Frontend:** React 18 + Vite 7 + JavaScript + Tailwind CSS 3 hosted statically on Vercel (`vercel.json`), sharing one design system (`src/styles/index.css`) and centralized env module (`src/config/env.js`, prioritizing `VITE_APP_URL`).
+- **Trusted Backend (`supabase/functions/`):**
+  - `_shared/cors.ts` — Origin allowlist from `ALLOWED_ORIGIN` + localhost dev origins.
+  - `_shared/crypto.ts` — Constant-time Web Crypto HMAC-SHA256 verification.
+  - `_shared/razorpay.ts` — Server-side Razorpay REST client (`RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET`).
+  - `_shared/email.ts` — Transactional SMTP / email webhook dispatcher (`SMTP_*`).
+  - Endpoints: `checkout-create-order`, `razorpay-verify-payment`, `razorpay-webhook` (`verify_jwt = false` + raw-body HMAC signature check), `razorpay-refund`, `payment-reconcile`.
+- **Three Portal Routes (`src/app/App.jsx`):**
+  - **Customer Storefront (`/`, `/shop`, `/checkout`, `/order-success/:orderId`, `/account/orders/:id`, `/forgot-password`, ...)**
+  - **Admin Panel (`/admin/login`, `/admin/*`, `/admin/payments`, `/admin/payments/:id`, `/admin/invoices`, `/admin/deliveries`, `/admin/tax-settings`, `/admin/shipping-settings`, `/admin/settings`)**
+  - **Staff Panel (`/staff/login`, `/staff/*`)** — Role-scoped order/delivery/COD collection and permitted invoice access without gateway secrets or refunds.
 
 ---
 
-## 2. Phase 2 Additions (`src/`)
-- `src/features/store/storeService.js` — Centralized Supabase storefront queries, search suggestions, server-side catalog filters/pagination, product detail, pincode delivery checker.
-- `src/hooks/useCart.jsx` — Persistent customer DB cart (`carts` + `cart_items`) with `localStorage` guest-cart merge on login.
-- `src/hooks/useWishlist.jsx` — Authenticated customer wishlist (`wishlists`).
-- `src/layouts/StoreLayout.jsx` — Storefront shell and footer.
-- `src/components/store/` — `ProductCard.jsx`, `StoreProtectedRoute.jsx`.
-- `src/pages/store/` — 12 storefront/account pages.
+## 2. GST, Payment State & Idempotency Design
+- **GST Calculation (`src/lib/gst.js` + `calculate_order_pricing_preview()`):**
+  - Supports **GST-Inclusive** and **GST-Exclusive** pricing via integer-paise arithmetic.
+  - Allocates coupon discounts proportionally across line items with remainder correction so totals reconcile strictly.
+  - Determines intra-state (`CGST` + `SGST`) vs inter-state (`IGST`) from `website_settings.platform_state` vs `customer_addresses.state`.
+  - Applies configurable shipping GST when enabled.
+- **Payment State Transitions & Inventory Safety:**
+  - Razorpay orders reserve stock (`orders.stock_state = 'reserved'`) on creation; `confirm_razorpay_payment_tx()` atomically converts reserved stock to `order_deduction`, records `payments`, transitions order status per `auto_confirm_paid_orders`, and calls `generate_invoice_for_order()`.
+  - Cancelled unpaid orders release `reserved_quantity` cleanly in `update_order_status_safe()`.
+  - COD orders deduct inventory immediately (`stock_state = 'deducted'`), verify pincode/global COD eligibility on the backend, and settle `payments.status = 'paid'` + `orders.cod_collected_by` when Staff confirms delivery with `cod_collected = true`.
+  - Duplicate/delayed webhooks and retries are guarded via unique `(provider, provider_event_id)` on `webhook_events` and row locks (`FOR UPDATE`).
 
 ---
 
-## 3. Phase 3 Additions (`src/`)
-- `src/lib/rbac.js` — Canonical role tiers (`ADMIN_ROLE_CODES`, `STAFF_ROLE_CODES`), `ORDER_TRANSITIONS`, `SHIPMENT_STATUSES`, `resolveEffectivePermissions`, `isValidOrderTransition`.
-- `src/hooks/useAuth.jsx` — Dual Admin/Staff authorization (`isAuthorizedAdmin`, `isAuthorizedStaff`, `isStaffTier`, `isAccountActive`, `overrides`) with tolerance if `user_permission_overrides` table has not yet been migrated.
-- `src/app/StaffProtectedRoute.jsx` — Route guard isolating `/staff/*` to active staff/authorized members and validating per-route permission codes.
-- `src/layouts/StaffLayout.jsx` — Dedicated Staff Operations workspace shell with role-filtered navigation (`STAFF_NAV_GROUPS`), unread notification count, and theme toggle.
-- `src/pages/StaffTasksAdminPage.jsx` — Admin `/admin/staff-tasks` controller for task assignment and tracking.
-- `src/pages/staff/` — `StaffLoginPage.jsx`, `StaffDashboardPage.jsx`, `StaffTasksPage.jsx`, `StaffOrdersPage.jsx`, `StaffProductsPage.jsx`, `StaffSupportPage.jsx`, `StaffDeliveriesPage.jsx`, `StaffReportsPage.jsx`, `StaffActivityPage.jsx`, `StaffProfilePage.jsx` (plus reused `InventoryPage`, `InventoryMovementsPage`, `NotificationsPage`).
+## 3. Invoice Snapshots & PDF Generation
+- `generate_invoice_for_order()` issues sequential FY-aware invoice numbers (`<PREFIX>/<YYYY-YY>/<NNNNN>`) under row locking (`website_settings FOR UPDATE`).
+- `public.invoices` stores immutable JSONB `business_snapshot`, `customer_snapshot`, `items_snapshot`, and `tax_snapshot` guarded by `protect_invoice_snapshots()`.
+- [`src/lib/invoices.js`](../src/lib/invoices.js) renders downloadable PDF invoices directly via `jsPDF` from verified `invoices` rows gated by customer/admin/staff RLS.

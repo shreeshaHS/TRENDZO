@@ -193,11 +193,51 @@ export function ShippingSettingsPage() {
     }
   };
 
+  const toggleRuleActive = async (rule) => {
+    if (!canWrite) return;
+    setSaving(true);
+    try {
+      const next = !rule.is_active;
+      const { error: err } = await supabase
+        .from('shipping_rules')
+        .update({ is_active: next })
+        .eq('id', rule.id);
+      if (err) throw err;
+      await recordAdminActivity('shipping_rule.toggled', 'shipping_rule', rule.id, { is_active: next });
+      toast.success('Shipping rule updated');
+      loadData();
+    } catch (err) {
+      toast.error('Failed to update rule', getErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const togglePincodeField = async (pin, field) => {
+    if (!canWrite) return;
+    setSaving(true);
+    try {
+      const next = !pin[field];
+      const { error: err } = await supabase
+        .from('serviceable_pincodes')
+        .update({ [field]: next })
+        .eq('id', pin.id);
+      if (err) throw err;
+      await recordAdminActivity('pincode.updated', 'serviceable_pincode', pin.pincode, { [field]: next });
+      toast.success(`Updated ${pin.pincode}`);
+      loadData();
+    } catch (err) {
+      toast.error('Failed to update pincode', getErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div>
       <PageHeader
         title="Shipping & Serviceability Settings"
-        subtitle="Neutral administrative configuration for zones, rules, and pincodes. No courier APIs or shipping fees are hardcoded."
+        subtitle="Configure regional delivery zones, charge rules, free-delivery thresholds, COD eligibility, and pincode ETAs."
         breadcrumbs={[{ label: 'Finance & Shipping' }, { label: 'Shipping Settings' }]}
         actions={
           canWrite && (
@@ -221,8 +261,9 @@ export function ShippingSettingsPage() {
       <div className="mb-6 flex items-start gap-3 rounded-xl border border-info/40 bg-info/10 p-4 text-xs text-textSecondary">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-info" />
         <p>
-          Final fulfilment model, courier partner, pincode data source, and first-order free delivery
-          funding rules remain pending owner approval for Phase 5.
+          Shipping charges, free-delivery rules, and COD availability configured here are enforced
+          authoritatively by PostgreSQL during checkout. Shipping GST settings are managed in
+          Website &amp; Business Settings.
         </p>
       </div>
 
@@ -252,11 +293,11 @@ export function ShippingSettingsPage() {
 
             <Card title="Shipping Charge Rules">
               {rules.length === 0 ? (
-                <EmptyState title="No shipping rules" description="Configure shipping charge rules once approved." />
+                <EmptyState title="No shipping rules" description="Configure shipping charge rules." />
               ) : (
                 <ul className="divide-y divide-border">
                   {rules.map((r) => (
-                    <li key={r.id} className="flex items-center justify-between py-3">
+                    <li key={r.id} className="flex items-center justify-between gap-2 py-3">
                       <div>
                         <p className="font-semibold text-textPrimary">{r.name}</p>
                         <p className="text-xs text-textMuted">
@@ -268,11 +309,24 @@ export function ShippingSettingsPage() {
                                 ? `${r.estimated_days_min}–${r.estimated_days_max} days`
                                 : `${r.estimated_days_min ?? r.estimated_days_max} day(s)`
                             }`}
+                          {r.first_order_free_enabled ? ' · 1st Order Free' : ''}
                         </p>
                       </div>
-                      <Badge tone={r.is_active ? 'success' : 'warning'}>
-                        {r.is_active ? 'Active' : 'Pending'}
-                      </Badge>
+                      <div className="flex items-center gap-2">
+                        <Badge tone={r.is_active ? 'success' : 'warning'}>
+                          {r.is_active ? 'Active' : 'Inactive'}
+                        </Badge>
+                        {canWrite && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={saving}
+                            onClick={() => toggleRuleActive(r)}
+                          >
+                            {r.is_active ? 'Disable' : 'Enable'}
+                          </Button>
+                        )}
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -284,7 +338,7 @@ export function ShippingSettingsPage() {
             {pincodes.length === 0 ? (
               <EmptyState
                 title="No pincodes configured"
-                description="Add serviceable 6-digit Indian pincodes when your pincode source is finalized."
+                description="Add serviceable 6-digit Indian pincodes."
               />
             ) : (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -303,6 +357,26 @@ export function ShippingSettingsPage() {
                       COD: {p.is_cod_available ? 'Yes' : 'No'} ·{' '}
                       {p.estimated_days != null ? `${p.estimated_days}d est.` : 'ETA unset'}
                     </p>
+                    {canWrite && (
+                      <div className="mt-2 flex gap-2 border-t border-border pt-2">
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => togglePincodeField(p, 'is_serviceable')}
+                          className="text-[11px] font-semibold text-accent hover:underline"
+                        >
+                          {p.is_serviceable ? 'Block' : 'Enable'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => togglePincodeField(p, 'is_cod_available')}
+                          className="text-[11px] font-semibold text-textSecondary hover:text-textPrimary hover:underline"
+                        >
+                          {p.is_cod_available ? 'Disable COD' : 'Enable COD'}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

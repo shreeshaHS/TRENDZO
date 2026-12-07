@@ -1,24 +1,24 @@
 # TASKS.md
 
-> **Last Updated:** 2026-12-04
+> **Last Updated:** 2026-12-07
 
 ---
 
-## Phase 2 — Customer Website
+## Phase 4 — Auth & End-to-End Delivery
 
 | ID | Task | Owner | Status | Notes |
 | --- | --- | --- | --- | --- |
-| P2-S1 | Inspect Phase 1 codebase & SQL; prepare `database_phase2_migration.sql` | AI | Done | Additive, non-destructive SQL migration created |
-| P2-S1b | Execute `database_phase2_migration.sql` in Supabase SQL Editor | Owner | Pending | Required for public browsing, carts, wishlists, reviews & `place_customer_order` |
-| P2-S2..S8 | Build Customer Storefront, Auth, Cart, Checkout, Orders & `.ai/` docs | AI | Done | Verified via ESLint, Vitest, Vite build & secret scan |
+| P4-A1 | Auth `/forgot-password`, `/auth/callback` recovery, Staff temp password & mandatory change | AI | Done | Verified via Vitest & Vite build |
+| P4-D1 | `database_phase4_delivery_migration.sql`, order-shipment auto-sync, Customer/Admin/Staff tracking | AI / Owner | Done & Live | Probed live on Supabase |
 
-## Phase 3 — Staff Panel & Management System
+## Phase 5 — Razorpay Payments, GST, Invoices & Production Config
 
 | ID | Task | Owner | Status | Notes |
 | --- | --- | --- | --- | --- |
-| P3-S1 | Inspect Phase 1 & Phase 2 code + SQL; design & write `database_phase3_migration.sql` + update `DATABASE_SCHEMA.md` | AI | Done | Additive SQL migration (`user_permission_overrides`, `staff_tasks`, `staff_task_comments`, `support_tickets`, `support_ticket_messages`, `shipments`, `shipment_events`, RPCs & RLS) |
-| P3-S1b | Execute `database_phase3_migration.sql` in Supabase SQL Editor (after `database_phase2_migration.sql`) | Owner | Pending | Required for staff-tier `has_permission`, overrides, tasks, tickets, shipments & `orders.assigned_staff_id` |
-| P3-S2 | Upgrade RBAC (`src/lib/rbac.js`, `useAuth.jsx`, `StaffProtectedRoute.jsx`) & Admin Staff/Role/Task controls (`AdminUsersPage.jsx`, `RolesPage.jsx`, `StaffTasksAdminPage.jsx`) | AI | Done | Preserves Admin & Customer boundaries |
-| P3-S3 | Build `StaffLayout`, `StaffLoginPage`, `StaffDashboardPage`, `StaffOrdersPage`, `StaffProductsPage`, `StaffSupportPage`, `StaffDeliveriesPage` | AI | Done | Zero seller/payment logic; non-cost catalog access |
-| P3-S4 | Build `StaffTasksPage`, `StaffReportsPage`, `StaffActivityPage`, `StaffProfilePage`; wire `/staff/*` & `/admin/staff-tasks` in `App.jsx` & `PageHeader.jsx` | AI | Done | Reuses `InventoryPage`, `InventoryMovementsPage`, `NotificationsPage` |
-| P3-S5 | Add `src/lib/__tests__/rbac.test.js`, run ESLint + Vitest + Vite build + secret scan, update `.ai/` docs | AI | Done | Live Supabase/browser test awaits `P3-S1b` |
+| P5-S1 | Project audit + live Supabase DB inspection | AI | Done | Confirmed Phases 1–4 live; `payments`/`invoices` missing |
+| P5-S2 | Prepare `database_phase5_payments_gst_invoices.sql` | AI | Done | Additive financial tables, GST engine RPCs, invoice snapshots, RLS |
+| P5-S2b | Execute `database_phase5_payments_gst_invoices.sql` in Supabase SQL Editor | Owner | Pending | Required before live Edge Function checkout/verify calls |
+| P5-S3 | Build Edge Functions (`checkout-create-order`, `razorpay-verify-payment`, `razorpay-webhook`, `razorpay-refund`, `payment-reconcile`) | AI | Done | Deploy via Supabase CLI + configure secrets |
+| P5-S4 | Fix `VITE_APP_URL` (`env.js`), build GST engine (`gst.js`), PDF generator (`invoices.js`), Razorpay helper (`razorpay.js`) | AI | Done | Unit tested with Vitest |
+| P5-S5 | Extend Customer Checkout, OrderSuccess, CustomerOrders & Admin Payments/Invoices/Settings + Staff views | AI | Done | ESLint, Vitest, Vite build & secret scan |
+| P5-S6 | Deploy Edge Functions, configure Razorpay Test keys & webhook, run live E2E test transactions | Owner + AI | Pending | Requires owner Razorpay Test credentials & Supabase CLI deploy |

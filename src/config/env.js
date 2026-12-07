@@ -1,8 +1,13 @@
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim() || '';
+const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL?.trim() || '').replace(/\/+$/, '');
 const supabaseKey =
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim() ||
   import.meta.env.VITE_SUPABASE_ANON_KEY?.trim() ||
   '';
+const rawAppUrl =
+  import.meta.env.VITE_APP_URL?.trim() ||
+  import.meta.env.VITE_SITE_URL?.trim() ||
+  '';
+const normalizedAppUrl = rawAppUrl.replace(/\/+$/, '');
 
 const isPlaceholderUrl =
   !supabaseUrl ||
@@ -18,19 +23,29 @@ export const env = {
   supabaseUrl,
   supabaseAnonKey: supabaseKey,
   supabasePublishableKey: supabaseKey,
-  siteUrl: import.meta.env.VITE_SITE_URL?.trim() || '',
+  appUrl: normalizedAppUrl,
+  siteUrl: normalizedAppUrl,
+  functionsBaseUrl: supabaseUrl ? `${supabaseUrl}/functions/v1` : '',
   isConfigured: !isPlaceholderUrl && !isPlaceholderKey,
 };
 
 /**
- * Builds an absolute redirect URL for Supabase Auth emails (verification & password reset)
- * using VITE_SITE_URL if provided, otherwise the active browser origin (e.g. Vercel or localhost).
+ * Resolves a normalized absolute URL for the deployed TRENZO app using VITE_APP_URL
+ * (with active browser origin fallback for local development).
  */
-export function getAuthRedirectUrl(path = '/auth/callback') {
+export function getAppUrl(path = '') {
   const base = (
-    env.siteUrl ||
+    env.appUrl ||
     (typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '')
   ).replace(/\/+$/, '');
+  if (!path) return base;
   const cleanPath = path.startsWith('/') ? path : `/${path}`;
   return base ? `${base}${cleanPath}` : cleanPath;
+}
+
+/**
+ * Builds an absolute redirect URL for Supabase Auth emails (verification & password reset).
+ */
+export function getAuthRedirectUrl(path = '/auth/callback') {
+  return getAppUrl(path);
 }

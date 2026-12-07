@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Eye } from 'lucide-react';
+import { ArrowLeft, Eye, FileDown } from 'lucide-react';
 import { supabase, getErrorMessage } from '../../lib/supabase';
+import { downloadInvoicePdf, fetchOrderInvoice } from '../../lib/invoices';
 import { ORDER_TRANSITIONS } from '../../lib/rbac';
 import { recordAdminActivity } from '../../lib/audit';
 import { formatDateTime, formatINR } from '../../lib/formatters';
@@ -97,8 +98,13 @@ function StaffOrdersListView() {
     },
     {
       key: 'status',
-      label: 'Order Status',
-      render: (r) => <Badge tone={statusToTone(r.status)}>{r.status}</Badge>,
+      label: 'Order & Payment',
+      render: (r) => (
+        <div className="flex flex-wrap gap-1.5">
+          <Badge tone={statusToTone(r.status)}>{r.status}</Badge>
+          <Badge tone={statusToTone(r.payment_status)}>{r.payment_status}</Badge>
+        </div>
+      ),
     },
     {
       key: 'assignment',
@@ -186,11 +192,13 @@ function StaffOrderDetailView({ orderId }) {
   const canWrite = hasPermission('orders.write');
   const canCancel = hasPermission('orders.cancel');
   const canAssign = hasPermission('orders.assign');
+  const canReadInvoices = hasPermission('invoices.read');
   const toast = useToast();
 
   const [order, setOrder] = useState(null);
   const [items, setItems] = useState([]);
   const [history, setHistory] = useState([]);
+  const [invoice, setInvoice] = useState(null);
   const [staffList, setStaffList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -206,7 +214,7 @@ function StaffOrderDetailView({ orderId }) {
     setLoading(true);
     setError(null);
     try {
-      const [ordRes, itemsRes, histRes, staffRes] = await Promise.all([
+      const [ordRes, itemsRes, histRes, staffRes, invRow] = await Promise.all([
         supabase
           .from('orders')
           .select('*, profiles!orders_customer_id_fkey(full_name, email, phone)')
@@ -219,12 +227,14 @@ function StaffOrderDetailView({ orderId }) {
           .eq('order_id', orderId)
           .order('created_at', { ascending: false }),
         canAssign ? supabase.rpc('list_active_staff_members') : Promise.resolve({ data: [] }),
+        canReadInvoices ? fetchOrderInvoice(orderId).catch(() => null) : Promise.resolve(null),
       ]);
       if (ordRes.error) throw ordRes.error;
       setOrder(ordRes.data);
       setItems(itemsRes.data || []);
       setHistory(histRes.data || []);
       setStaffList(staffRes.data || []);
+      setInvoice(invRow);
       setNextStatus(ordRes.data.status);
       setAssignee(ordRes.data.assigned_staff_id || '');
       setOpsNote(ordRes.data.admin_notes || '');
@@ -233,7 +243,7 @@ function StaffOrderDetailView({ orderId }) {
     } finally {
       setLoading(false);
     }
-  }, [orderId, canAssign]);
+  }, [orderId, canAssign, canReadInvoices]);
 
   useEffect(() => {
     loadOrder();
@@ -372,10 +382,25 @@ function StaffOrderDetailView({ orderId }) {
 
         <div className="space-y-6">
           <Card title="Order Workflow">
-            <div className="mb-4 flex gap-2">
+            <div className="mb-4 flex flex-wrap gap-2">
               <Badge tone={statusToTone(order.status)}>Order: {order.status}</Badge>
               <Badge tone={statusToTone(order.payment_status)}>Payment: {order.payment_status}</Badge>
+              {order.payment_method && (
+                <Badge tone="neutral">{String(order.payment_method).toUpperCase()}</Badge>
+              )}
             </div>
+            {canReadInvoices && invoice && (
+              <Button
+                size="sm"
+                variant="secondary"
+                className="mb-4 w-full"
+                onClick={() => downloadInvoicePdf(invoice, order.order_number)}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <FileDown className="h-3.5 w-3.5" /> Tax Invoice ({invoice.invoice_number})
+                </span>
+              </Button>
+            )}
 
             {allowedNextStatuses.length > 0 ? (
               <form onSubmit={handleTransition} className="space-y-3">

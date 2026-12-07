@@ -269,11 +269,15 @@ export function StaffDeliveriesPage() {
           <Badge tone={statusToTone(r.shipment_status)}>
             {formatShipmentStatus(r.shipment_status)}
           </Badge>
-          {r.cod_collected && (
+          {r.cod_collected ? (
             <p className="inline-flex items-center gap-1 text-[11px] text-success">
               <CheckCircle2 className="h-3 w-3" /> COD Paid
             </p>
-          )}
+          ) : r.payment_status && r.payment_status !== 'paid' ? (
+            <p className="text-[11px] font-medium text-warning">
+              Payment {r.payment_status} ({formatINR(r.grand_total)})
+            </p>
+          ) : null}
           {r.shipment_status === 'failed_attempt' && r.failure_reason && (
             <p className="text-[11px] text-danger">{r.failure_reason}</p>
           )}

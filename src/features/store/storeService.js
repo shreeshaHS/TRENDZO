@@ -360,6 +360,7 @@ export function computeDeliveryEstimate({
   pincodeRecord = null,
   activeRules = [],
   orderSubtotal = null,
+  isFirstOrder = false,
   referenceDate = new Date(),
 }) {
   const zoneId = pincodeRecord?.zone_id || null;
@@ -379,7 +380,11 @@ export function computeDeliveryEstimate({
   eligibleRules.sort((a, b) => Number(Boolean(b.zone_id)) - Number(Boolean(a.zone_id)));
   const matchingRule = eligibleRules[0] || null;
 
-  const chargeAmount = matchingRule ? Number(matchingRule.charge_amount || 0) : 0;
+  const chargeAmount = matchingRule
+    ? matchingRule.first_order_free_enabled && isFirstOrder
+      ? 0
+      : Number(matchingRule.charge_amount || 0)
+    : 0;
 
   let minDays = null;
   let maxDays = null;

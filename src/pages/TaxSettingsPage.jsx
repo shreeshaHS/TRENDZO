@@ -128,11 +128,43 @@ export function TaxSettingsPage() {
     }
   };
 
+  const applyGstPreset = (pct) => {
+    const half = Number((pct / 2).toFixed(2));
+    setRateForm((prev) => ({
+      ...prev,
+      label: prev.label || `GST ${pct}%`,
+      gst_percentage: String(pct),
+      igst_percentage: String(pct),
+      cgst_percentage: String(half),
+      sgst_percentage: String(half),
+    }));
+  };
+
+  const toggleTaxRecord = async (table, row) => {
+    if (!canWrite) return;
+    setSaving(true);
+    try {
+      const nextVal = !row.is_active;
+      const { error: err } = await supabase
+        .from(table)
+        .update({ is_active: nextVal })
+        .eq('id', row.id);
+      if (err) throw err;
+      await recordAdminActivity(`${table}.toggled`, table, row.id, { is_active: nextVal });
+      toast.success('Tax configuration updated');
+      loadData();
+    } catch (err) {
+      toast.error('Update failed', getErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div>
       <PageHeader
         title="GST & Tax Configuration"
-        subtitle="Configurable HSN/SAC classifications and CGST/SGST/IGST rates. No tax rates are hardcoded or assumed."
+        subtitle="Configurable HSN/SAC classifications and CGST/SGST/IGST rates. Historical rules remain preserved."
         breadcrumbs={[{ label: 'Finance & Shipping' }, { label: 'Tax & GST Settings' }]}
         actions={
           canWrite && (
@@ -153,9 +185,9 @@ export function TaxSettingsPage() {
       <div className="mb-6 flex items-start gap-3 rounded-xl border border-warning/40 bg-warning/10 p-4 text-xs text-textSecondary">
         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
         <p>
-          <strong>Compliance notice:</strong> Have all HSN codes, GST percentages, marketplace invoice
-          issuer rules, and CGST/SGST vs. IGST treatment reviewed by a qualified Indian GST
-          professional before enabling live transactions. PDF invoice generation is deferred past Phase 1.
+          <strong>Compliance notice:</strong> Verify all HSN/SAC codes, applicable GST slabs
+          (0%, 5%, 12%, 18%, 28%), place-of-supply treatment, and invoice declarations with a
+          qualified Indian GST professional before enabling live transactions.
         </p>
       </div>
 
@@ -174,16 +206,28 @@ export function TaxSettingsPage() {
             ) : (
               <ul className="divide-y divide-border">
                 {categories.map((c) => (
-                  <li key={c.id} className="flex items-center justify-between py-3">
+                  <li key={c.id} className="flex items-center justify-between gap-3 py-3">
                     <div>
                       <p className="font-semibold text-textPrimary">{c.name}</p>
                       <p className="text-xs text-textMuted">
                         HSN/SAC: <span className="font-mono">{c.hsn_sac_code || 'Not set'}</span>
                       </p>
                     </div>
-                    <Badge tone={c.is_active ? 'success' : 'neutral'}>
-                      {c.is_active ? 'Active' : 'Inactive'}
-                    </Badge>
+                    <div className="flex items-center gap-2">
+                      <Badge tone={c.is_active ? 'success' : 'neutral'}>
+                        {c.is_active ? 'Active' : 'Inactive'}
+                      </Badge>
+                      {canWrite && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={saving}
+                          onClick={() => toggleTaxRecord('tax_categories', c)}
+                        >
+                          {c.is_active ? 'Deactivate' : 'Activate'}
+                        </Button>
+                      )}
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -204,9 +248,21 @@ export function TaxSettingsPage() {
                       <p className="font-semibold text-textPrimary">
                         {r.label} — <span className="text-accent tabular-nums">{r.gst_percentage}% GST</span>
                       </p>
-                      <Badge tone={r.is_active ? 'success' : 'neutral'}>
-                        {r.is_active ? 'Active' : 'Inactive'}
-                      </Badge>
+                      <div className="flex items-center gap-2">
+                        <Badge tone={r.is_active ? 'success' : 'neutral'}>
+                          {r.is_active ? 'Active' : 'Inactive'}
+                        </Badge>
+                        {canWrite && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={saving}
+                            onClick={() => toggleTaxRecord('tax_rates', r)}
+                          >
+                            {r.is_active ? 'Deactivate' : 'Activate'}
+                          </Button>
+                        )}
+                      </div>
                     </div>
                     <p className="mt-1 text-xs text-textSecondary tabular-nums">
                       {r.tax_categories?.name} · CGST {r.cgst_percentage}% · SGST {r.sgst_percentage}% · IGST{' '}
@@ -285,6 +341,23 @@ export function TaxSettingsPage() {
         }
       >
         <form id="tax-rate-form" onSubmit={handleSaveRate} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-textSecondary">
+              Standard GST Slab Presets
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {[0, 5, 12, 18, 28].map((slab) => (
+                <button
+                  key={slab}
+                  type="button"
+                  onClick={() => applyGstPreset(slab)}
+                  className="rounded-lg border border-border bg-surface2 px-3 py-1 text-xs font-semibold text-textPrimary hover:border-accent hover:text-accent"
+                >
+                  {slab}% GST
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="sm:col-span-2">
             <Select
               id="tr-cat"
