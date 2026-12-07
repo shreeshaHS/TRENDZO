@@ -29,6 +29,9 @@ import { PromotionsPage } from '../pages/PromotionsPage';
 import { BannersPage } from '../pages/BannersPage';
 import { TaxSettingsPage } from '../pages/TaxSettingsPage';
 import { ShippingSettingsPage } from '../pages/ShippingSettingsPage';
+import { PaymentsPage } from '../pages/PaymentsPage';
+import { PaymentDetailPage } from '../pages/PaymentDetailPage';
+import { InvoicesPage } from '../pages/InvoicesPage';
 import { AdminUsersPage } from '../pages/AdminUsersPage';
 import { RolesPage } from '../pages/RolesPage';
 import { StaffTasksAdminPage } from '../pages/StaffTasksAdminPage';
@@ -191,6 +194,9 @@ export function App() {
                   <Route path="coupons" element={<Guarded permission="marketing.read"><CouponsPage /></Guarded>} />
                   <Route path="promotions" element={<Guarded permission="marketing.read"><PromotionsPage /></Guarded>} />
                   <Route path="banners" element={<Guarded permission="content.read"><BannersPage /></Guarded>} />
+                  <Route path="payments" element={<Guarded permission="payments.read"><PaymentsPage /></Guarded>} />
+                  <Route path="payments/:id" element={<Guarded permission="payments.read"><PaymentDetailPage /></Guarded>} />
+                  <Route path="invoices" element={<Guarded permission="invoices.read"><InvoicesPage /></Guarded>} />
                   <Route path="tax-settings" element={<Guarded permission="tax.read"><TaxSettingsPage /></Guarded>} />
                   <Route path="shipping-settings" element={<Guarded permission="shipping.read"><ShippingSettingsPage /></Guarded>} />
                   <Route path="admin-users" element={<Guarded permission="admin_users.read"><AdminUsersPage /></Guarded>} />

@@ -1,10 +1,23 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { CheckCircle2, Lock, MapPin, Plus, ShieldCheck } from 'lucide-react';
+import {
+  AlertCircle,
+  Banknote,
+  CheckCircle2,
+  CreditCard,
+  Loader2,
+  Lock,
+  MapPin,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+} from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useCart } from '../../hooks/useCart';
 import { useToast } from '../../hooks/useToast';
 import { checkPincodeDelivery, computeDeliveryEstimate } from '../../features/store/storeService';
+import { calculateGstOrderBreakdown, resolveEffectiveTaxRate } from '../../lib/gst';
+import { executeRazorpayCheckout } from '../../lib/razorpay';
 import { formatINR } from '../../lib/formatters';
 import { validatePincode } from '../../lib/validators';
 import { getErrorMessage, supabase } from '../../lib/supabase';
@@ -37,10 +50,20 @@ export function CheckoutPage() {
   const [loadingAddresses, setLoadingAddresses] = useState(true);
   const [selectedAddressId, setSelectedAddressId] = useState('');
 
+  const [platformSettings, setPlatformSettings] = useState(null);
+  const [priorOrdersCount, setPriorOrdersCount] = useState(0);
+
   const [couponCode, setCouponCode] = useState(location.state?.couponCode || '');
   const [couponResult, setCouponResult] = useState(null);
-  const [shippingPreview, setShippingPreview] = useState(0);
   const [deliveryEstimate, setDeliveryEstimate] = useState(null);
+  const [serverPricing, setServerPricing] = useState(null);
+
+  const [paymentMethod, setPaymentMethod] = useState('razorpay');
+  const [paymentState, setPaymentState] = useState({
+    phase: 'idle', // idle | processing | verifying | failed | cancelled
+    order: null,
+    message: '',
+  });
 
   const [addrModalOpen, setAddrModalOpen] = useState(false);
   const [addrForm, setAddrForm] = useState(EMPTY_ADDR);
@@ -50,34 +73,58 @@ export function CheckoutPage() {
   const [placingOrder, setPlacingOrder] = useState(false);
   const [idempotencyKey] = useState(() => crypto.randomUUID());
 
-  const loadAddresses = useCallback(async () => {
+  const loadAddressesAndConfig = useCallback(async () => {
     if (!supabase || !user) return;
     setLoadingAddresses(true);
     try {
-      const { data, error } = await supabase
-        .from('customer_addresses')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('is_default', { ascending: false })
-        .order('created_at', { ascending: false });
-      if (error) throw error;
-      setAddresses(data || []);
-      if ((data || []).length > 0 && !selectedAddressId) {
-        const def = data.find((a) => a.is_default) || data[0];
+      const [addrRes, wsRes, priorRes] = await Promise.all([
+        supabase
+          .from('customer_addresses')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('is_default', { ascending: false })
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('website_settings')
+          .select(
+            'site_name, platform_state, gst_pricing_mode, shipping_tax_enabled, shipping_gst_rate, razorpay_enabled, razorpay_mode, cod_enabled, supported_payment_methods'
+          )
+          .eq('setting_key', 'global')
+          .maybeSingle(),
+        supabase
+          .from('orders')
+          .select('id', { count: 'exact', head: true })
+          .eq('customer_id', user.id)
+          .not('status', 'in', '(cancelled,returned)'),
+      ]);
+
+      if (addrRes.error) throw addrRes.error;
+      const addrList = addrRes.data || [];
+      setAddresses(addrList);
+      if (addrList.length > 0 && !selectedAddressId) {
+        const def = addrList.find((a) => a.is_default) || addrList[0];
         setSelectedAddressId(def.id);
       }
+
+      if (wsRes.data) {
+        setPlatformSettings(wsRes.data);
+        if (wsRes.data.razorpay_enabled === false && wsRes.data.cod_enabled !== false) {
+          setPaymentMethod('cod');
+        }
+      }
+      setPriorOrdersCount(priorRes.count ?? 0);
     } catch (err) {
-      toast.error('Failed to load addresses', getErrorMessage(err));
+      toast.error('Failed to load checkout details', getErrorMessage(err));
     } finally {
       setLoadingAddresses(false);
     }
   }, [user, selectedAddressId, toast]);
 
   useEffect(() => {
-    loadAddresses();
-  }, [loadAddresses]);
+    loadAddressesAndConfig();
+  }, [loadAddressesAndConfig]);
 
-  // Revalidate coupon on checkout load if passed from cart
+  // Revalidate coupon whenever subtotal or code changes
   useEffect(() => {
     if (!couponCode || !supabase || summary.subtotal <= 0) {
       setCouponResult(null);
@@ -94,29 +141,110 @@ export function CheckoutPage() {
       });
   }, [couponCode, summary.subtotal]);
 
-  // Preview configured shipping charge & delivery window when address changes
+  // Fetch pincode serviceability + authoritative server pricing preview
   useEffect(() => {
     const addr = addresses.find((a) => a.id === selectedAddressId);
-    if (!addr) {
-      setShippingPreview(0);
+    if (!addr || !supabase) {
       setDeliveryEstimate(null);
+      setServerPricing(null);
       return;
     }
+
     checkPincodeDelivery(addr.pincode)
       .then((res) => {
         const est = computeDeliveryEstimate({
           pincodeRecord: res?.pincodeRecord || null,
           activeRules: res?.activeRules || [],
           orderSubtotal: summary.subtotal,
+          isFirstOrder: priorOrdersCount === 0,
         });
-        setShippingPreview(est.chargeAmount);
         setDeliveryEstimate(est);
       })
-      .catch(() => {
-        setShippingPreview(0);
-        setDeliveryEstimate(null);
-      });
-  }, [addresses, selectedAddressId, summary.subtotal]);
+      .catch(() => setDeliveryEstimate(null));
+
+    if (items.length > 0) {
+      supabase
+        .rpc('calculate_order_pricing_preview', {
+          p_address_id: selectedAddressId,
+          p_coupon_code: couponResult?.code || null,
+          p_payment_method: paymentMethod,
+        })
+        .then(({ data, error }) => {
+          if (!error && data) {
+            setServerPricing(data);
+          } else {
+            setServerPricing(null);
+          }
+        })
+        .catch(() => setServerPricing(null));
+    }
+  }, [
+    addresses,
+    selectedAddressId,
+    summary.subtotal,
+    priorOrdersCount,
+    couponResult?.code,
+    paymentMethod,
+    items.length,
+  ]);
+
+  const selectedAddress = addresses.find((a) => a.id === selectedAddressId) || null;
+  const fallbackGst = useMemo(() => {
+    return calculateGstOrderBreakdown({
+      taxMode: platformSettings?.gst_pricing_mode || 'inclusive',
+      businessState: platformSettings?.platform_state || '',
+      customerState: selectedAddress?.state || '',
+      couponDiscount: couponResult?.discount_amount || 0,
+      shippingAmount: deliveryEstimate?.chargeAmount || 0,
+      shippingTaxEnabled: Boolean(platformSettings?.shipping_tax_enabled),
+      shippingGstRate: Number(platformSettings?.shipping_gst_rate ?? 18),
+      items: items.map((it) => ({
+        unitPrice: it.unitPrice,
+        quantity: it.quantity,
+        gstRate: resolveEffectiveTaxRate(it.product?.tax_categories),
+      })),
+    });
+  }, [
+    platformSettings,
+    selectedAddress?.state,
+    couponResult?.discount_amount,
+    deliveryEstimate?.chargeAmount,
+    items,
+  ]);
+
+  const totals = useMemo(() => {
+    if (serverPricing) {
+      return {
+        taxMode: serverPricing.tax_mode || 'inclusive',
+        isIntraState: Boolean(serverPricing.is_intra_state),
+        subtotal: Number(serverPricing.subtotal_amount || 0),
+        discount: Number(serverPricing.discount_amount || 0),
+        taxableAmount: Number(serverPricing.taxable_amount || 0),
+        cgstTotal: Number(serverPricing.cgst_total || 0),
+        sgstTotal: Number(serverPricing.sgst_total || 0),
+        igstTotal: Number(serverPricing.igst_total || 0),
+        shippingAmount: Number(serverPricing.shipping_amount || 0),
+        shippingTaxAmount: Number(serverPricing.shipping_tax_amount || 0),
+        taxTotal: Number(serverPricing.tax_amount || 0),
+        grandTotal: Number(serverPricing.grand_total || 0),
+        codAllowed: Boolean(serverPricing.cod_allowed),
+        razorpayEnabled: serverPricing.razorpay_enabled !== false,
+      };
+    }
+    return {
+      ...fallbackGst,
+      codAllowed:
+        (platformSettings?.cod_enabled ?? true) && Boolean(deliveryEstimate?.codAvailable),
+      razorpayEnabled: platformSettings?.razorpay_enabled ?? true,
+    };
+  }, [serverPricing, fallbackGst, platformSettings, deliveryEstimate?.codAvailable]);
+
+  // Auto-switch off COD if selected address isn't COD-eligible
+  useEffect(() => {
+    if (paymentMethod === 'cod' && !totals.codAllowed && totals.razorpayEnabled) {
+      setPaymentMethod('razorpay');
+    }
+  }, [paymentMethod, totals.codAllowed, totals.razorpayEnabled]);
 
   const handleSaveNewAddress = async (e) => {
     e.preventDefault();
@@ -150,15 +278,70 @@ export function CheckoutPage() {
         .select('*')
         .single();
       if (error) throw error;
-      toast.success('Address saved');
-      setAddrModalOpen(false);
-      setAddrForm(EMPTY_ADDR);
+      setAddresses((prev) => [data, ...prev]);
       setSelectedAddressId(data.id);
-      await loadAddresses();
+      setAddrModalOpen(false);
+      toast.success('Address added');
     } catch (err) {
-      toast.error('Failed to save address', getErrorMessage(err));
+      toast.error('Failed to add address', getErrorMessage(err));
     } finally {
       setSavingAddr(false);
+    }
+  };
+
+  const runPaymentForPayload = async (payload) => {
+    setPlacingOrder(true);
+    setPaymentState({ phase: 'processing', order: paymentState.order, message: '' });
+
+    try {
+      const res = await executeRazorpayCheckout({
+        createOrderPayload: payload,
+        siteName: platformSettings?.site_name || 'TRENZO',
+        onVerifying: (ord) =>
+          setPaymentState({
+            phase: 'verifying',
+            order: ord,
+            message: 'Verifying payment securely with TRENZO backend...',
+          }),
+        onVerified: async (verifyRes) => {
+          await refreshCart();
+          const ord = verifyRes.order;
+          toast.success('Payment verified!', `Order ${ord.order_number} confirmed.`);
+          navigate(`/order-success/${ord.id}`, { replace: true });
+        },
+        onFailed: async ({ order, error }) => {
+          await refreshCart();
+          setPaymentState({
+            phase: 'failed',
+            order,
+            message: error || 'Payment could not be completed. You can retry safely below.',
+          });
+          toast.error('Payment failed', error);
+        },
+        onDismissed: async ({ order }) => {
+          await refreshCart();
+          setPaymentState({
+            phase: 'cancelled',
+            order,
+            message: 'Payment checkout was closed before completion. Retry anytime to pay for your order.',
+          });
+        },
+      });
+
+      if (res?.paymentMethod === 'cod' && res.order) {
+        await refreshCart();
+        toast.success('COD Order placed!', `Order ${res.order.order_number} recorded.`);
+        navigate(`/order-success/${res.order.id}`, { replace: true });
+      }
+    } catch (err) {
+      setPaymentState((prev) => ({
+        ...prev,
+        phase: 'failed',
+        message: getErrorMessage(err),
+      }));
+      toast.error('Checkout error', getErrorMessage(err));
+    } finally {
+      setPlacingOrder(false);
     }
   };
 
@@ -167,31 +350,82 @@ export function CheckoutPage() {
       toast.error('Delivery address required', 'Select or add a delivery address.');
       return;
     }
-    if (!supabase) return;
-
-    setPlacingOrder(true);
-    try {
-      const { data: order, error } = await supabase.rpc('place_customer_order', {
-        p_address_id: selectedAddressId,
-        p_coupon_code: couponResult?.code || null,
-        p_idempotency_key: idempotencyKey,
-      });
-      if (error) throw error;
-
-      await refreshCart();
-      toast.success('Order placed!', `Order ${order.order_number} confirmed.`);
-      navigate(`/order-success/${order.id}`, { replace: true });
-    } catch (err) {
-      toast.error('Order placement failed', getErrorMessage(err));
-    } finally {
-      setPlacingOrder(false);
+    if (deliveryEstimate?.serviceable === false) {
+      toast.error('Pincode unserviceable', 'Please select a serviceable delivery address.');
+      return;
     }
+    if (paymentMethod === 'cod' && !totals.codAllowed) {
+      toast.error('COD unavailable', 'Cash on Delivery is unavailable for this pincode or disabled.');
+      return;
+    }
+
+    await runPaymentForPayload({
+      addressId: selectedAddressId,
+      couponCode: couponResult?.code || null,
+      idempotencyKey,
+      paymentMethod,
+    });
   };
 
   if (cartLoading || loadingAddresses) {
     return (
       <div className="mx-auto max-w-[1100px] px-4 py-8">
         <LoadingSkeleton rows={6} />
+      </div>
+    );
+  }
+
+  // If a pending/failed Razorpay order was just created from this checkout, show dedicated retry/status screen
+  if (paymentState.order && ['verifying', 'failed', 'cancelled'].includes(paymentState.phase)) {
+    const ord = paymentState.order;
+    return (
+      <div className="mx-auto max-w-xl px-4 py-12">
+        <div className="rounded-2xl border border-border bg-surface1 p-6 text-center shadow-xl sm:p-8">
+          {paymentState.phase === 'verifying' ? (
+            <>
+              <Loader2 className="mx-auto h-10 w-10 animate-spin text-accent" />
+              <h1 className="mt-4 font-display text-xl font-bold text-textPrimary">
+                Verifying Payment
+              </h1>
+              <p className="mt-1 text-xs text-textSecondary">{paymentState.message}</p>
+            </>
+          ) : (
+            <>
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-warning/15 text-warning">
+                <AlertCircle className="h-6 w-6" />
+              </div>
+              <h1 className="mt-4 font-display text-xl font-bold text-textPrimary">
+                {paymentState.phase === 'cancelled' ? 'Payment Cancelled' : 'Payment Failed'}
+              </h1>
+              <p className="mt-1 text-xs text-textSecondary">
+                Order <strong className="font-mono text-accent">{ord.order_number}</strong> · Payable{' '}
+                <strong>{formatINR(ord.grand_total)}</strong>
+              </p>
+              <p className="mt-2 rounded-lg border border-danger/30 bg-danger/10 p-3 text-xs text-danger">
+                {paymentState.message}
+              </p>
+
+              <div className="mt-6 flex flex-wrap justify-center gap-3">
+                <Button
+                  loading={placingOrder}
+                  onClick={() =>
+                    runPaymentForPayload({
+                      orderId: ord.id,
+                      paymentMethod: 'razorpay',
+                    })
+                  }
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <RefreshCw className="h-4 w-4" /> Retry Razorpay Payment
+                  </span>
+                </Button>
+                <Link to={`/account/orders/${ord.id}`}>
+                  <Button variant="secondary">View Order Details</Button>
+                </Link>
+              </div>
+            </>
+          )}
+        </div>
       </div>
     );
   }
@@ -214,16 +448,13 @@ export function CheckoutPage() {
     );
   }
 
-  const discount = Number(couponResult?.discount_amount || 0);
-  const finalEstimate = Math.max(0, summary.subtotal - discount + summary.estimatedTax + shippingPreview);
-
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 lg:px-8">
       <div className="mb-6 flex items-center justify-between">
         <div>
           <h1 className="font-display text-2xl font-bold text-textPrimary">Checkout</h1>
           <p className="mt-1 text-xs text-textMuted">
-            Step 1: Delivery Address · Step 2: Review & Confirm Order
+            Step 1: Delivery Address · Step 2: Review Items · Step 3: Payment Method
           </p>
         </div>
         <Link to="/cart" className="text-xs font-semibold text-accent hover:underline">
@@ -309,7 +540,7 @@ export function CheckoutPage() {
             <ul className="divide-y divide-border">
               {items.map((item) => (
                 <li key={item.id} className="flex items-center justify-between gap-4 py-3">
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex min-w-0 items-center gap-3">
                     {item.image && (
                       <img
                         src={item.image}
@@ -323,6 +554,9 @@ export function CheckoutPage() {
                       </p>
                       <p className="text-xs text-textMuted">
                         {item.variant ? item.variant.variant_name : 'Standard'} · Qty: {item.quantity}
+                        {resolveEffectiveTaxRate(item.product?.tax_categories) > 0
+                          ? ` · ${resolveEffectiveTaxRate(item.product?.tax_categories)}% GST`
+                          : ''}
                       </p>
                     </div>
                   </div>
@@ -334,29 +568,84 @@ export function CheckoutPage() {
             </ul>
           </section>
 
-          {/* 3. Payment Notice (No payment gateway in Phase 2) */}
-          <section className="rounded-2xl border border-info/40 bg-info/10 p-5">
-            <div className="flex items-start gap-3">
-              <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-info" />
-              <div>
-                <h2 className="text-sm font-bold text-textPrimary">
-                  3. Order Placement Mode (Payment Pending)
-                </h2>
-                <p className="mt-1 text-xs leading-relaxed text-textSecondary">
-                  Online payment gateway integration is scheduled for a future release. Confirming
-                  here creates your verified order with status <strong>Pending</strong> and payment
-                  status <strong>Pending</strong> using live server-side prices and stock checks. No
-                  card or UPI credentials are collected.
+          {/* 3. Payment Method Selection */}
+          <section className="rounded-2xl border border-border bg-surface1 p-5">
+            <h2 className="mb-4 flex items-center gap-2 font-display text-base font-bold text-textPrimary">
+              <ShieldCheck className="h-4 w-4 text-accent" /> 3. Select Payment Method
+            </h2>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {totals.razorpayEnabled && (
+                <label
+                  className={`cursor-pointer rounded-xl border p-4 transition-colors ${
+                    paymentMethod === 'razorpay'
+                      ? 'border-accent bg-accentSoft/30'
+                      : 'border-border bg-surface2 hover:border-borderStrong'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="radio"
+                        name="payment_method"
+                        value="razorpay"
+                        checked={paymentMethod === 'razorpay'}
+                        onChange={() => setPaymentMethod('razorpay')}
+                        className="accent-accent"
+                      />
+                      <CreditCard className="h-4 w-4 text-accent" />
+                      <span className="text-sm font-semibold text-textPrimary">
+                        Online via Razorpay
+                      </span>
+                    </div>
+                    {platformSettings?.razorpay_mode === 'test' && (
+                      <Badge tone="warning">Test Mode</Badge>
+                    )}
+                  </div>
+                  <p className="mt-2 text-xs text-textSecondary">
+                    Pay securely with UPI, Debit/Credit Cards, NetBanking, or supported Wallets.
+                    Verified automatically by server signature check.
+                  </p>
+                </label>
+              )}
+
+              <label
+                className={`rounded-xl border p-4 transition-colors ${
+                  !totals.codAllowed
+                    ? 'cursor-not-allowed border-border bg-surface2/40 opacity-60'
+                    : paymentMethod === 'cod'
+                    ? 'cursor-pointer border-accent bg-accentSoft/30'
+                    : 'cursor-pointer border-border bg-surface2 hover:border-borderStrong'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <input
+                    type="radio"
+                    name="payment_method"
+                    value="cod"
+                    disabled={!totals.codAllowed}
+                    checked={paymentMethod === 'cod'}
+                    onChange={() => setPaymentMethod('cod')}
+                    className="accent-accent"
+                  />
+                  <Banknote className="h-4 w-4 text-success" />
+                  <span className="text-sm font-semibold text-textPrimary">
+                    Cash on Delivery (COD)
+                  </span>
+                </div>
+                <p className="mt-2 text-xs text-textSecondary">
+                  {totals.codAllowed
+                    ? 'Pay in cash or UPI upon doorstep delivery.'
+                    : 'Unavailable for this pincode or currently disabled.'}
                 </p>
-              </div>
+              </label>
             </div>
           </section>
         </div>
 
         {/* Summary Column */}
         <div className="lg:col-span-4">
-          <div className="sticky top-24 rounded-2xl border border-border bg-surface1 p-5 space-y-4">
-            <h2 className="font-display text-lg font-bold text-textPrimary">Order Summary</h2>
+          <div className="sticky top-24 space-y-4 rounded-2xl border border-border bg-surface1 p-5">
+            <h2 className="font-display text-lg font-bold text-textPrimary">Order & GST Summary</h2>
 
             <div className="flex gap-2">
               <input
@@ -365,29 +654,53 @@ export function CheckoutPage() {
                 aria-label="Coupon code"
                 value={couponCode}
                 onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-                className="h-9 flex-1 rounded-lg border border-border bg-surface2 px-3 text-xs font-mono uppercase text-textPrimary"
+                className="h-9 flex-1 rounded-lg border border-border bg-surface2 px-3 font-mono text-xs uppercase text-textPrimary"
               />
             </div>
 
             <div className="space-y-2 border-t border-border pt-3 text-sm tabular-nums">
               <div className="flex justify-between text-textSecondary">
-                <span>Subtotal</span>
-                <span>{formatINR(summary.subtotal)}</span>
+                <span>Item Subtotal</span>
+                <span>{formatINR(totals.subtotal)}</span>
               </div>
-              {discount > 0 && (
+              {totals.discount > 0 && (
                 <div className="flex justify-between text-success">
-                  <span>Coupon ({couponResult.code})</span>
-                  <span>-{formatINR(discount)}</span>
+                  <span>Coupon ({couponResult?.code})</span>
+                  <span>-{formatINR(totals.discount)}</span>
+                </div>
+              )}
+              <div className="flex justify-between text-xs text-textMuted">
+                <span>Taxable Value ({totals.taxMode === 'inclusive' ? 'GST Incl.' : 'GST Excl.'})</span>
+                <span>{formatINR(totals.taxableAmount)}</span>
+              </div>
+              {totals.cgstTotal > 0 && (
+                <div className="flex justify-between text-xs text-textSecondary">
+                  <span>CGST</span>
+                  <span>{formatINR(totals.cgstTotal)}</span>
+                </div>
+              )}
+              {totals.sgstTotal > 0 && (
+                <div className="flex justify-between text-xs text-textSecondary">
+                  <span>SGST</span>
+                  <span>{formatINR(totals.sgstTotal)}</span>
+                </div>
+              )}
+              {totals.igstTotal > 0 && (
+                <div className="flex justify-between text-xs text-textSecondary">
+                  <span>IGST</span>
+                  <span>{formatINR(totals.igstTotal)}</span>
                 </div>
               )}
               <div className="flex justify-between text-textSecondary">
-                <span>Configured GST</span>
-                <span>{formatINR(summary.estimatedTax)}</span>
-              </div>
-              <div className="flex justify-between text-textSecondary">
                 <span>Shipping</span>
-                <span>{shippingPreview > 0 ? formatINR(shippingPreview) : '₹0.00'}</span>
+                <span>{totals.shippingAmount > 0 ? formatINR(totals.shippingAmount) : '₹0.00'}</span>
               </div>
+              {totals.shippingTaxAmount > 0 && (
+                <div className="flex justify-between text-xs text-textSecondary">
+                  <span>Shipping GST</span>
+                  <span>{formatINR(totals.shippingTaxAmount)}</span>
+                </div>
+              )}
               {deliveryEstimate?.daysLabel && (
                 <div className="flex justify-between text-xs text-textMuted">
                   <span>Estimated Delivery</span>
@@ -403,7 +716,7 @@ export function CheckoutPage() {
               )}
               <div className="flex justify-between border-t border-border pt-2 text-base font-bold text-textPrimary">
                 <span>Total Payable</span>
-                <span>{formatINR(finalEstimate)}</span>
+                <span>{formatINR(totals.grandTotal)}</span>
               </div>
             </div>
 
@@ -411,16 +724,25 @@ export function CheckoutPage() {
               size="lg"
               className="w-full"
               loading={placingOrder}
-              disabled={!selectedAddressId || summary.hasUnavailableItems}
+              disabled={
+                !selectedAddressId ||
+                summary.hasUnavailableItems ||
+                deliveryEstimate?.serviceable === false ||
+                (paymentMethod === 'razorpay' && !totals.razorpayEnabled) ||
+                (paymentMethod === 'cod' && !totals.codAllowed)
+              }
               onClick={handlePlaceOrder}
             >
               <span className="inline-flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4" /> Confirm Order
+                <CheckCircle2 className="h-4 w-4" />
+                {paymentMethod === 'razorpay'
+                  ? `Pay ${formatINR(totals.grandTotal)} via Razorpay`
+                  : `Place COD Order (${formatINR(totals.grandTotal)})`}
               </span>
             </Button>
 
             <p className="flex items-center justify-center gap-1.5 text-[11px] text-textMuted">
-              <Lock className="h-3 w-3" /> Validated atomically by PostgreSQL
+              <Lock className="h-3 w-3" /> Server-calculated GST & payment verification
             </p>
           </div>
         </div>

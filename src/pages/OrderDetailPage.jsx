@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, CreditCard, FileDown, FileText } from 'lucide-react';
 import { ORDER_STATUSES } from '../config/navigation';
 import { supabase, getErrorMessage } from '../lib/supabase';
+import { downloadInvoicePdf, fetchOrderInvoice, generateOrderInvoice } from '../lib/invoices';
 import { formatDateTime, formatINR } from '../lib/formatters';
 import { recordAdminActivity } from '../lib/audit';
 import { useAuth } from '../hooks/useAuth';
@@ -19,11 +20,15 @@ export function OrderDetailPage() {
   const { id } = useParams();
   const { hasPermission } = useAuth();
   const canWrite = hasPermission('orders.write');
+  const canWriteInvoice = hasPermission('invoices.write');
+  const canReadPayments = hasPermission('payments.read');
   const toast = useToast();
 
   const [order, setOrder] = useState(null);
   const [items, setItems] = useState([]);
   const [history, setHistory] = useState([]);
+  const [payments, setPayments] = useState([]);
+  const [invoice, setInvoice] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -37,22 +42,42 @@ export function OrderDetailPage() {
     setLoading(true);
     setError(null);
     try {
-      const [{ data: ord, error: oErr }, { data: itemRows, error: iErr }, { data: histRows, error: hErr }] =
-        await Promise.all([
-          supabase.from('orders').select('*, profiles!orders_customer_id_fkey(email, full_name, phone)').eq('id', id).single(),
-          supabase.from('order_items').select('*').eq('order_id', id).order('created_at'),
-          supabase
-            .from('order_status_history')
-            .select('*, profiles(email)')
-            .eq('order_id', id)
-            .order('created_at', { ascending: false }),
-        ]);
+      const [
+        { data: ord, error: oErr },
+        { data: itemRows, error: iErr },
+        { data: histRows, error: hErr },
+        payRes,
+        invRow,
+      ] = await Promise.all([
+        supabase
+          .from('orders')
+          .select('*, profiles!orders_customer_id_fkey(email, full_name, phone)')
+          .eq('id', id)
+          .single(),
+        supabase.from('order_items').select('*').eq('order_id', id).order('created_at'),
+        supabase
+          .from('order_status_history')
+          .select('*, profiles(email)')
+          .eq('order_id', id)
+          .order('created_at', { ascending: false }),
+        canReadPayments
+          ? supabase
+              .from('payments')
+              .select('*')
+              .eq('order_id', id)
+              .order('created_at', { ascending: false })
+              .then((r) => (r.error ? [] : r.data || []))
+          : Promise.resolve([]),
+        fetchOrderInvoice(id).catch(() => null),
+      ]);
       if (oErr) throw oErr;
       if (iErr) throw iErr;
       if (hErr) throw hErr;
       setOrder(ord);
       setItems(itemRows || []);
       setHistory(histRows || []);
+      setPayments(payRes);
+      setInvoice(invRow);
       setNewStatus(ord.status);
       setAdminNotes(ord.admin_notes || '');
     } catch (err) {
@@ -60,7 +85,7 @@ export function OrderDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, canReadPayments]);
 
   useEffect(() => {
     loadOrder();
@@ -183,12 +208,30 @@ export function OrderDetailPage() {
                 <span>Discount {order.coupon_code_snapshot ? `(${order.coupon_code_snapshot})` : ''}</span>
                 <span>-{formatINR(order.discount_amount)}</span>
               </div>
+              {Number(order.taxable_amount) > 0 && (
+                <div className="flex justify-between text-xs text-textMuted">
+                  <span>Taxable Value ({order.tax_mode === 'inclusive' ? 'Incl.' : 'Excl.'})</span>
+                  <span>{formatINR(order.taxable_amount)}</span>
+                </div>
+              )}
+              {Number(order.cgst_total) > 0 && (
+                <div className="flex justify-between text-xs text-textSecondary">
+                  <span>CGST + SGST</span>
+                  <span>{formatINR(Number(order.cgst_total) + Number(order.sgst_total))}</span>
+                </div>
+              )}
+              {Number(order.igst_total) > 0 && (
+                <div className="flex justify-between text-xs text-textSecondary">
+                  <span>IGST</span>
+                  <span>{formatINR(order.igst_total)}</span>
+                </div>
+              )}
               <div className="flex justify-between text-textSecondary">
-                <span>Tax</span>
+                <span>Total Tax</span>
                 <span>{formatINR(order.tax_amount)}</span>
               </div>
               <div className="flex justify-between text-textSecondary">
-                <span>Shipping</span>
+                <span>Shipping {Number(order.shipping_tax_amount) > 0 ? `(incl. GST ${formatINR(order.shipping_tax_amount)})` : ''}</span>
                 <span>{formatINR(order.shipping_amount)}</span>
               </div>
               <div className="flex justify-between border-t border-border pt-2 text-base font-bold text-textPrimary">
@@ -227,10 +270,63 @@ export function OrderDetailPage() {
         </div>
 
         <div className="space-y-6">
-          <Card title="Status & Payment">
+          <Card title="Status, Payment & Tax Invoice" action={<CreditCard className="h-4 w-4 text-textMuted" />}>
             <div className="mb-4 flex flex-wrap gap-2">
               <Badge tone={statusToTone(order.status)}>Order: {order.status}</Badge>
               <Badge tone={statusToTone(order.payment_status)}>Payment: {order.payment_status}</Badge>
+              {order.payment_method && (
+                <Badge tone="neutral">{String(order.payment_method).toUpperCase()}</Badge>
+              )}
+            </div>
+            {order.razorpay_payment_id && (
+              <p className="mb-3 font-mono text-[11px] text-textMuted">
+                Razorpay Pay ID: {order.razorpay_payment_id}
+              </p>
+            )}
+            <div className="mb-4 flex flex-wrap gap-2">
+              {payments[0] && (
+                <Link to={`/admin/payments/${payments[0].id}`}>
+                  <Button size="sm" variant="secondary">
+                    View Transaction Details
+                  </Button>
+                </Link>
+              )}
+              {invoice ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => downloadInvoicePdf(invoice, order.order_number)}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <FileDown className="h-3.5 w-3.5" /> Invoice {invoice.invoice_number}
+                  </span>
+                </Button>
+              ) : (
+                canWriteInvoice &&
+                order.status !== 'cancelled' && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    loading={saving}
+                    onClick={async () => {
+                      setSaving(true);
+                      try {
+                        const inv = await generateOrderInvoice(order.id, 'admin_manual');
+                        toast.success('Invoice issued', inv.invoice_number);
+                        loadOrder();
+                      } catch (err) {
+                        toast.error('Invoice generation failed', getErrorMessage(err));
+                      } finally {
+                        setSaving(false);
+                      }
+                    }}
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <FileText className="h-3.5 w-3.5" /> Issue Invoice
+                    </span>
+                  </Button>
+                )
+              )}
             </div>
             {canWrite && (
               <form onSubmit={handleStatusUpdate} className="space-y-3">

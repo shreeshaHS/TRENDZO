@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { supabase, getErrorMessage } from '../lib/supabase';
+import { resolveEffectiveTaxRate } from '../lib/gst';
 import { useAuth } from './useAuth';
 import { useToast } from './useToast';
 
@@ -213,9 +214,8 @@ export function CartProvider({ children }) {
       const variantActive = !v || (v.is_active && !v.is_archived);
       const isAvailable = Boolean(productActive && variantActive && availableStock > 0);
 
-      // Configured GST rate (if assigned in tax_categories -> tax_rates)
-      const activeRates = (p?.tax_categories?.tax_rates || []).filter((r) => r.is_active);
-      const taxRate = Number(activeRates[0]?.gst_percentage || 0);
+      // Configured GST rate (if assigned in tax_categories -> effective active tax_rates)
+      const taxRate = resolveEffectiveTaxRate(p?.tax_categories);
 
       const lineTotal = unitPrice * item.quantity;
       const estimatedTax = Number(((lineTotal * taxRate) / 100).toFixed(2));
