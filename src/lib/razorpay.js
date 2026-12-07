@@ -116,12 +116,12 @@ export async function executeRazorpayCheckout({
   }
 
   const RazorpayCtor = await loadRazorpayCheckoutScript();
-  const { order, razorpayOrderId, razorpayKeyId, amountPaise, currency, prefill } = initData;
+  const { order, razorpayOrderId, razorpayKeyId, amountPaise, currency, prefill, preferQrMethod } = initData;
 
   return new Promise((resolve) => {
     let settled = false;
 
-    const rzp = new RazorpayCtor({
+    const rzpOptions = {
       key: razorpayKeyId,
       amount: amountPaise,
       currency: currency || 'INR',
@@ -130,6 +130,22 @@ export async function executeRazorpayCheckout({
       order_id: razorpayOrderId,
       prefill: prefill || {},
       theme: { color: '#FF6A1A' },
+      ...(preferQrMethod
+        ? {
+            config: {
+              display: {
+                blocks: {
+                  upi: {
+                    name: 'Pay via UPI / QR Code',
+                    instruments: [{ method: 'upi' }],
+                  },
+                },
+                sequence: ['block.upi'],
+                preferences: { show_default_blocks: true },
+              },
+            },
+          }
+        : {}),
       handler: async (response) => {
         settled = true;
         try {
@@ -168,7 +184,9 @@ export async function executeRazorpayCheckout({
           resolve({ status: 'cancelled', order, razorpayOrderId });
         },
       },
-    });
+    };
+
+    const rzp = new RazorpayCtor(rzpOptions);
 
     rzp.on('payment.failed', async (errEvent) => {
       if (settled) return;

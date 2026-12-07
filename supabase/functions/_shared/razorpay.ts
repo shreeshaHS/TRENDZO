@@ -134,3 +134,54 @@ export async function createRazorpayRefund(params: {
     }),
   });
 }
+
+export async function createRazorpayQrCode(params: {
+  amountPaise: number;
+  name: string;
+  description: string;
+  closeByUnix: number;
+  notes?: Record<string, string>;
+}) {
+  return razorpayFetch<{
+    id: string;
+    image_url: string;
+    status: string;
+    payment_amount: number;
+    close_by: number;
+  }>('/payments/qr_codes', {
+    method: 'POST',
+    body: JSON.stringify({
+      type: 'upi_qr',
+      name: params.name,
+      usage: 'single_use',
+      fixed_amount: true,
+      payment_amount: params.amountPaise,
+      description: params.description,
+      close_by: params.closeByUnix,
+      notes: params.notes || {},
+    }),
+  });
+}
+
+export async function fetchRazorpayQrPayments(qrId: string) {
+  return razorpayFetch<{
+    items: Array<{
+      id: string;
+      order_id?: string;
+      amount: number;
+      currency: string;
+      status: string;
+      method: string;
+      captured: boolean;
+      error_code?: string;
+      error_description?: string;
+    }>;
+  }>(`/payments/qr_codes/${encodeURIComponent(qrId)}/payments`);
+}
+
+export async function closeRazorpayQrCode(qrId: string) {
+  return razorpayFetch<{ id: string; status: string }>(
+    `/payments/qr_codes/${encodeURIComponent(qrId)}/close`,
+    { method: 'POST' }
+  );
+}

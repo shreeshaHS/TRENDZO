@@ -88,7 +88,7 @@ supabase functions deploy razorpay-webhook --no-verify-jwt
 2. **Webhook Endpoint in Razorpay Dashboard → Webhooks:**
    - **Webhook URL:** `https://<your-project-ref>.supabase.co/functions/v1/razorpay-webhook`
    - **Secret:** Matches `RAZORPAY_WEBHOOK_SECRET`
-   - **Subscribe to Events:** `payment.authorized`, `payment.captured`, `payment.failed`, `order.paid`, `refund.created`, `refund.processed`, `refund.failed`
+   - **Subscribe to Events:** `payment.authorized`, `payment.captured`, `payment.failed`, `order.paid`, `qr_code.credited`, `refund.created`, `refund.processed`, `refund.failed`
 3. **Go-Live Cutover:** Only after owner signs off test transactions, GST classifications/GSTIN/registered state, and SMTP sender:
    - Swap `RAZORPAY_KEY_ID` (`rzp_live_*`), `RAZORPAY_KEY_SECRET`, and live `RAZORPAY_WEBHOOK_SECRET`.
    - Switch **Razorpay Mode = Live** in `/admin/settings` and run **Check Backend Health** to confirm status flags.

@@ -3,6 +3,7 @@ import { getSmtpConfig } from '../_shared/email.ts';
 import {
   captureRazorpayPayment,
   fetchRazorpayOrderPayments,
+  fetchRazorpayQrPayments,
   getRazorpayCredentials,
 } from '../_shared/razorpay.ts';
 import { requireAdminPermission, requireAuthenticatedUser } from '../_shared/supabase.ts';
@@ -60,16 +61,34 @@ Deno.serve(async (req) => {
     if (ordErr || !order) {
       return jsonResponse(req, { error: 'Order not found.' }, 404);
     }
-    if (!order.razorpay_order_id) {
-      return jsonResponse(req, { error: 'Order has no Razorpay order reference to reconcile.' }, 400);
-    }
     if (order.payment_status === 'paid') {
       return jsonResponse(req, { reconciled: true, alreadyPaid: true, order });
     }
 
+    const { data: latestQrPayment } = await serviceClient
+      .from('payments')
+      .select('razorpay_qr_id')
+      .eq('order_id', order.id)
+      .not('razorpay_qr_id', 'is', null)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    const qrId = latestQrPayment?.razorpay_qr_id || null;
+    if (!order.razorpay_order_id && !qrId) {
+      return jsonResponse(req, { error: 'Order has no Razorpay order or QR reference to reconcile.' }, 400);
+    }
+
     const expectedPaise = Math.round(Number(order.grand_total) * 100);
-    const list = await fetchRazorpayOrderPayments(order.razorpay_order_id);
-    const items = list.items || [];
+    const items = [];
+    if (order.razorpay_order_id) {
+      const list = await fetchRazorpayOrderPayments(order.razorpay_order_id);
+      items.push(...(list.items || []));
+    }
+    if (qrId) {
+      const qrList = await fetchRazorpayQrPayments(qrId);
+      items.push(...(qrList.items || []));
+    }
 
     const capturedPay = items.find(
       (p) => (p.status === 'captured' || p.captured) && Number(p.amount) === expectedPaise
@@ -88,13 +107,14 @@ Deno.serve(async (req) => {
         'confirm_razorpay_payment_tx',
         {
           p_order_id: order.id,
-          p_razorpay_order_id: order.razorpay_order_id,
+          p_razorpay_order_id: settled.order_id || order.razorpay_order_id || null,
           p_razorpay_payment_id: settled.id,
-          p_payment_method: settled.method || 'razorpay',
+          p_payment_method: settled.method || (qrId ? 'upi' : 'razorpay'),
           p_amount: Number(order.grand_total),
           p_signature_verified: true,
-          p_provider_metadata: { reconciled: true, method: settled.method },
+          p_provider_metadata: { reconciled: true, method: settled.method, qrId },
           p_source: 'admin_reconcile',
+          p_razorpay_qr_id: qrId,
         }
       );
       if (confirmErr) throw confirmErr;
@@ -105,11 +125,12 @@ Deno.serve(async (req) => {
     if (failedPay) {
       await serviceClient.rpc('mark_razorpay_payment_failed_tx', {
         p_order_id: order.id,
-        p_razorpay_order_id: order.razorpay_order_id,
+        p_razorpay_order_id: order.razorpay_order_id || null,
         p_razorpay_payment_id: failedPay.id,
         p_failure_code: failedPay.error_code || 'FAILED',
         p_failure_reason: failedPay.error_description || 'Failed at Razorpay',
         p_target_status: 'failed',
+        p_razorpay_qr_id: qrId,
       });
       return jsonResponse(req, { reconciled: true, status: 'failed' });
     }

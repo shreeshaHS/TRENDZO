@@ -21,6 +21,7 @@ const LANGUAGES = [
 
 const PAYMENT_METHOD_OPTIONS = [
   { code: 'upi', label: 'UPI (GPay / PhonePe / BHIM)' },
+  { code: 'qr_code', label: 'UPI QR Code (Scan & Pay)' },
   { code: 'card', label: 'Debit & Credit Cards' },
   { code: 'netbanking', label: 'NetBanking' },
   { code: 'wallet', label: 'Wallets' },

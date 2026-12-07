@@ -220,8 +220,10 @@ export function PaymentDetailPage() {
                 )}
               </div>
               <div>
-                <p className="text-textMuted">Razorpay Order ID</p>
-                <p className="mt-1 font-mono text-textPrimary">{payment.razorpay_order_id || '—'}</p>
+                <p className="text-textMuted">Razorpay Order / QR ID</p>
+                <p className="mt-1 font-mono text-textPrimary">
+                  {payment.razorpay_order_id || payment.razorpay_qr_id || '—'}
+                </p>
               </div>
               <div>
                 <p className="text-textMuted">Razorpay Payment ID</p>
@@ -255,7 +257,9 @@ export function PaymentDetailPage() {
                     <div>
                       <p className="font-semibold text-textPrimary">
                         Attempt #{a.attempt_number} ·{' '}
-                        <span className="font-mono">{a.razorpay_order_id || '—'}</span>
+                        <span className="font-mono">
+                          {a.razorpay_order_id || a.razorpay_qr_id || '—'}
+                        </span>
                       </p>
                       {a.failure_reason && <p className="text-danger">{a.failure_reason}</p>}
                     </div>

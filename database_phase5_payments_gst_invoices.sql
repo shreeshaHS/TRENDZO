@@ -65,7 +65,7 @@ ALTER TABLE public.website_settings
   ADD COLUMN IF NOT EXISTS razorpay_webhook_configured boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS cod_enabled boolean NOT NULL DEFAULT true,
   ADD COLUMN IF NOT EXISTS auto_confirm_paid_orders boolean NOT NULL DEFAULT true,
-  ADD COLUMN IF NOT EXISTS supported_payment_methods text[] NOT NULL DEFAULT ARRAY['upi','card','netbanking','wallet']::text[],
+  ADD COLUMN IF NOT EXISTS supported_payment_methods text[] NOT NULL DEFAULT ARRAY['upi','qr_code','card','netbanking','wallet']::text[],
   ADD COLUMN IF NOT EXISTS smtp_provider text DEFAULT 'custom',
   ADD COLUMN IF NOT EXISTS smtp_host text,
   ADD COLUMN IF NOT EXISTS smtp_port integer DEFAULT 587,
@@ -102,6 +102,7 @@ CREATE TABLE IF NOT EXISTS public.payments (
   customer_id uuid REFERENCES public.profiles(id) ON DELETE RESTRICT,
   provider text NOT NULL DEFAULT 'razorpay' CHECK (provider IN ('razorpay', 'cod')),
   razorpay_order_id text,
+  razorpay_qr_id text,
   razorpay_payment_id text,
   amount numeric(12,2) NOT NULL CHECK (amount >= 0),
   refunded_amount numeric(12,2) NOT NULL DEFAULT 0 CHECK (refunded_amount >= 0),
@@ -117,8 +118,12 @@ CREATE TABLE IF NOT EXISTS public.payments (
   updated_at timestamptz NOT NULL DEFAULT timezone('utc', now())
 );
 
+ALTER TABLE public.payments ADD COLUMN IF NOT EXISTS razorpay_qr_id text;
+
 CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_rzp_order_unique
   ON public.payments(razorpay_order_id) WHERE razorpay_order_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_rzp_qr_unique
+  ON public.payments(razorpay_qr_id) WHERE razorpay_qr_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_rzp_payment_unique
   ON public.payments(razorpay_payment_id) WHERE razorpay_payment_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_payments_order_id ON public.payments(order_id, created_at DESC);
@@ -130,6 +135,7 @@ CREATE TABLE IF NOT EXISTS public.payment_attempts (
   payment_id uuid REFERENCES public.payments(id) ON DELETE CASCADE,
   attempt_number integer NOT NULL CHECK (attempt_number >= 1),
   razorpay_order_id text,
+  razorpay_qr_id text,
   amount numeric(12,2) NOT NULL CHECK (amount >= 0),
   status text NOT NULL DEFAULT 'created' CHECK (
     status IN ('created', 'pending', 'authorized', 'paid', 'failed', 'cancelled')
@@ -141,7 +147,9 @@ CREATE TABLE IF NOT EXISTS public.payment_attempts (
   CONSTRAINT payment_attempts_order_attempt_unique UNIQUE (order_id, attempt_number)
 );
 
+ALTER TABLE public.payment_attempts ADD COLUMN IF NOT EXISTS razorpay_qr_id text;
 CREATE INDEX IF NOT EXISTS idx_payment_attempts_rzp_order ON public.payment_attempts(razorpay_order_id);
+CREATE INDEX IF NOT EXISTS idx_payment_attempts_rzp_qr ON public.payment_attempts(razorpay_qr_id);
 
 CREATE TABLE IF NOT EXISTS public.refunds (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -1040,6 +1048,7 @@ END;
 $$;
 
 -- 10. Trusted Service-Role Transaction RPCs (Called only by Edge Functions)
+DROP FUNCTION IF EXISTS public.confirm_razorpay_payment_tx(uuid, text, text, text, numeric, boolean, jsonb, text);
 CREATE OR REPLACE FUNCTION public.confirm_razorpay_payment_tx(
   p_order_id uuid,
   p_razorpay_order_id text,
@@ -1048,7 +1057,8 @@ CREATE OR REPLACE FUNCTION public.confirm_razorpay_payment_tx(
   p_amount numeric,
   p_signature_verified boolean,
   p_provider_metadata jsonb DEFAULT '{}'::jsonb,
-  p_source text DEFAULT 'verify_api'
+  p_source text DEFAULT 'verify_api',
+  p_razorpay_qr_id text DEFAULT NULL
 )
 RETURNS public.orders
 LANGUAGE plpgsql
@@ -1063,6 +1073,8 @@ DECLARE
   v_item record;
   v_balance public.inventory_balances;
   v_next_status public.order_status_enum;
+  v_clean_rzp_order_id text := NULLIF(trim(COALESCE(p_razorpay_order_id, '')), '');
+  v_clean_qr_id text := NULLIF(trim(COALESCE(p_razorpay_qr_id, '')), '');
 BEGIN
   SELECT * INTO v_order FROM public.orders WHERE id = p_order_id FOR UPDATE;
   IF NOT FOUND THEN
@@ -1080,12 +1092,21 @@ BEGIN
   -- Upsert payment record atomically
   SELECT * INTO v_payment
   FROM public.payments
-  WHERE order_id = p_order_id AND (razorpay_order_id = p_razorpay_order_id OR razorpay_payment_id = p_razorpay_payment_id)
+  WHERE order_id = p_order_id
+    AND (
+      (v_clean_rzp_order_id IS NOT NULL AND razorpay_order_id = v_clean_rzp_order_id)
+      OR (v_clean_qr_id IS NOT NULL AND razorpay_qr_id = v_clean_qr_id)
+      OR razorpay_payment_id = p_razorpay_payment_id
+    )
+  ORDER BY created_at DESC
+  LIMIT 1
   FOR UPDATE;
 
   IF FOUND THEN
     UPDATE public.payments
-    SET razorpay_payment_id = p_razorpay_payment_id,
+    SET razorpay_order_id = COALESCE(v_clean_rzp_order_id, razorpay_order_id),
+        razorpay_qr_id = COALESCE(v_clean_qr_id, razorpay_qr_id),
+        razorpay_payment_id = p_razorpay_payment_id,
         payment_method = COALESCE(NULLIF(trim(p_payment_method), ''), payment_method),
         status = 'paid',
         signature_verified = COALESCE(p_signature_verified, signature_verified),
@@ -1095,10 +1116,10 @@ BEGIN
     RETURNING * INTO v_payment;
   ELSE
     INSERT INTO public.payments (
-      order_id, customer_id, provider, razorpay_order_id, razorpay_payment_id,
+      order_id, customer_id, provider, razorpay_order_id, razorpay_qr_id, razorpay_payment_id,
       amount, currency, payment_method, status, signature_verified, captured_at, provider_metadata
     ) VALUES (
-      p_order_id, v_order.customer_id, 'razorpay', p_razorpay_order_id, p_razorpay_payment_id,
+      p_order_id, v_order.customer_id, 'razorpay', v_clean_rzp_order_id, v_clean_qr_id, p_razorpay_payment_id,
       p_amount, v_order.currency, p_payment_method, 'paid', p_signature_verified,
       timezone('utc', now()), COALESCE(p_provider_metadata, '{}'::jsonb)
     )
@@ -1109,7 +1130,11 @@ BEGIN
   SET payment_id = v_payment.id,
       status = 'paid',
       completed_at = COALESCE(completed_at, timezone('utc', now()))
-  WHERE order_id = p_order_id AND razorpay_order_id = p_razorpay_order_id;
+  WHERE order_id = p_order_id
+    AND (
+      (v_clean_rzp_order_id IS NOT NULL AND razorpay_order_id = v_clean_rzp_order_id)
+      OR (v_clean_qr_id IS NOT NULL AND razorpay_qr_id = v_clean_qr_id)
+    );
 
   -- Convert reserved stock into deducted stock atomically once
   IF v_order.stock_state = 'reserved' AND v_default_loc_id IS NOT NULL THEN
@@ -1147,7 +1172,7 @@ BEGIN
   UPDATE public.orders
   SET payment_status = 'paid',
       payment_method = 'razorpay',
-      razorpay_order_id = p_razorpay_order_id,
+      razorpay_order_id = COALESCE(v_clean_rzp_order_id, razorpay_order_id),
       razorpay_payment_id = p_razorpay_payment_id,
       paid_at = COALESCE(paid_at, timezone('utc', now())),
       stock_state = CASE WHEN stock_state = 'reserved' THEN 'deducted' ELSE stock_state END,
@@ -1170,20 +1195,28 @@ BEGIN
   INSERT INTO public.audit_logs (actor_id, actor_role, action, entity_type, entity_id, metadata)
   VALUES (
     v_order.customer_id, 'system', 'payment.verified', 'order', v_order.id::text,
-    jsonb_build_object('order_number', v_order.order_number, 'razorpay_payment_id', p_razorpay_payment_id, 'amount', p_amount, 'source', p_source)
+    jsonb_build_object(
+      'order_number', v_order.order_number,
+      'razorpay_payment_id', p_razorpay_payment_id,
+      'razorpay_qr_id', v_clean_qr_id,
+      'amount', p_amount,
+      'source', p_source
+    )
   );
 
   RETURN v_order;
 END;
 $$;
 
+DROP FUNCTION IF EXISTS public.mark_razorpay_payment_failed_tx(uuid, text, text, text, text, text);
 CREATE OR REPLACE FUNCTION public.mark_razorpay_payment_failed_tx(
   p_order_id uuid,
-  p_razorpay_order_id text,
+  p_razorpay_order_id text DEFAULT NULL,
   p_razorpay_payment_id text DEFAULT NULL,
   p_failure_code text DEFAULT NULL,
   p_failure_reason text DEFAULT NULL,
-  p_target_status text DEFAULT 'failed'
+  p_target_status text DEFAULT 'failed',
+  p_razorpay_qr_id text DEFAULT NULL
 )
 RETURNS void
 LANGUAGE plpgsql
@@ -1193,6 +1226,8 @@ AS $$
 DECLARE
   v_order public.orders;
   v_safe_status text := CASE WHEN p_target_status IN ('failed', 'cancelled') THEN p_target_status ELSE 'failed' END;
+  v_clean_rzp_order_id text := NULLIF(trim(COALESCE(p_razorpay_order_id, '')), '');
+  v_clean_qr_id text := NULLIF(trim(COALESCE(p_razorpay_qr_id, '')), '');
 BEGIN
   SELECT * INTO v_order FROM public.orders WHERE id = p_order_id FOR UPDATE;
   IF NOT FOUND OR v_order.payment_status = 'paid' THEN
@@ -1203,14 +1238,24 @@ BEGIN
   SET status = v_safe_status,
       razorpay_payment_id = COALESCE(p_razorpay_payment_id, razorpay_payment_id),
       provider_metadata = provider_metadata || jsonb_build_object('failure_code', p_failure_code, 'failure_reason', p_failure_reason)
-  WHERE order_id = p_order_id AND razorpay_order_id = p_razorpay_order_id AND status NOT IN ('paid', 'refunded', 'partially_refunded');
+  WHERE order_id = p_order_id
+    AND (
+      (v_clean_rzp_order_id IS NOT NULL AND razorpay_order_id = v_clean_rzp_order_id)
+      OR (v_clean_qr_id IS NOT NULL AND razorpay_qr_id = v_clean_qr_id)
+    )
+    AND status NOT IN ('paid', 'refunded', 'partially_refunded');
 
   UPDATE public.payment_attempts
   SET status = v_safe_status,
       failure_code = p_failure_code,
       failure_reason = p_failure_reason,
       completed_at = COALESCE(completed_at, timezone('utc', now()))
-  WHERE order_id = p_order_id AND razorpay_order_id = p_razorpay_order_id AND status <> 'paid';
+  WHERE order_id = p_order_id
+    AND (
+      (v_clean_rzp_order_id IS NOT NULL AND razorpay_order_id = v_clean_rzp_order_id)
+      OR (v_clean_qr_id IS NOT NULL AND razorpay_qr_id = v_clean_qr_id)
+    )
+    AND status <> 'paid';
 
   IF v_safe_status = 'failed' THEN
     UPDATE public.orders
@@ -1679,11 +1724,11 @@ GRANT EXECUTE ON FUNCTION public.update_order_status_safe(uuid, public.order_sta
 REVOKE ALL ON FUNCTION public.update_shipment_status_safe(uuid, public.shipment_status_enum, text, text, boolean) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.update_shipment_status_safe(uuid, public.shipment_status_enum, text, text, boolean) TO authenticated;
 
-REVOKE ALL ON FUNCTION public.confirm_razorpay_payment_tx(uuid, text, text, text, numeric, boolean, jsonb, text) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.confirm_razorpay_payment_tx(uuid, text, text, text, numeric, boolean, jsonb, text) TO service_role;
+REVOKE ALL ON FUNCTION public.confirm_razorpay_payment_tx(uuid, text, text, text, numeric, boolean, jsonb, text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.confirm_razorpay_payment_tx(uuid, text, text, text, numeric, boolean, jsonb, text, text) TO service_role;
 
-REVOKE ALL ON FUNCTION public.mark_razorpay_payment_failed_tx(uuid, text, text, text, text, text) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.mark_razorpay_payment_failed_tx(uuid, text, text, text, text, text) TO service_role;
+REVOKE ALL ON FUNCTION public.mark_razorpay_payment_failed_tx(uuid, text, text, text, text, text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.mark_razorpay_payment_failed_tx(uuid, text, text, text, text, text, text) TO service_role;
 
 REVOKE ALL ON FUNCTION public.apply_refund_tx(uuid, text, numeric, text, text, uuid, jsonb) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.apply_refund_tx(uuid, text, numeric, text, text, uuid, jsonb) TO service_role;
