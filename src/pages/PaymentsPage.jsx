@@ -165,7 +165,9 @@ export function PaymentsPage() {
       render: (r) => (
         <div className="font-mono text-[11px]">
           <p className="text-textPrimary">{r.razorpay_payment_id || 'No payment ID yet'}</p>
-          <p className="text-textMuted">{r.razorpay_order_id || r.provider.toUpperCase()}</p>
+          <p className="text-textMuted">
+            {r.razorpay_order_id || r.razorpay_qr_id || r.provider.toUpperCase()}
+          </p>
         </div>
       ),
     },

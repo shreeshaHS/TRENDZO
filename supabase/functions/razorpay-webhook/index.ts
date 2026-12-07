@@ -15,7 +15,6 @@ Deno.serve(async (req) => {
   const serviceClient = getServiceSupabase();
 
   try {
-    // 1. Read exact raw bytes before JSON parsing for HMAC signature check
     const rawBody = await req.text();
     const signature = req.headers.get('x-razorpay-signature') || '';
     const eventIdHeader = req.headers.get('x-razorpay-event-id') || '';
@@ -40,15 +39,16 @@ Deno.serve(async (req) => {
     const eventType = String(payload?.event || '');
     const payEntity = payload?.payload?.payment?.entity || null;
     const ordEntity = payload?.payload?.order?.entity || null;
+    const qrEntity = payload?.payload?.qr_code?.entity || null;
     const refEntity = payload?.payload?.refund?.entity || null;
 
     const rzpOrderId = payEntity?.order_id || ordEntity?.id || null;
+    const rzpQrId = qrEntity?.id || null;
     const rzpPaymentId = payEntity?.id || refEntity?.payment_id || null;
     const providerEventId =
       eventIdHeader ||
-      `${eventType}:${rzpPaymentId || rzpOrderId || payload?.created_at || crypto.randomUUID()}`;
+      `${eventType}:${rzpPaymentId || rzpQrId || rzpOrderId || payload?.created_at || crypto.randomUUID()}`;
 
-    // 2. Idempotent webhook_events deduplication
     const { data: existingEvent } = await serviceClient
       .from('webhook_events')
       .select('*')
@@ -86,61 +86,85 @@ Deno.serve(async (req) => {
 
     let finalStatus: 'processed' | 'ignored' = 'ignored';
 
-    // 3. Process supported events atomically
-    if (eventType === 'payment.captured' || eventType === 'order.paid' || eventType === 'payment.authorized') {
-      if (rzpOrderId && rzpPaymentId) {
+    if (
+      eventType === 'payment.captured' ||
+      eventType === 'order.paid' ||
+      eventType === 'payment.authorized' ||
+      eventType === 'qr_code.credited'
+    ) {
+      let order: any = null;
+      if (rzpQrId) {
+        const { data: qrPayLookup } = await serviceClient
+          .from('payments')
+          .select('order_id, orders(*)')
+          .eq('razorpay_qr_id', rzpQrId)
+          .maybeSingle();
+        order = (qrPayLookup as any)?.orders || null;
+      }
+      if (!order && rzpOrderId) {
         const { data: payLookup } = await serviceClient
           .from('payments')
           .select('order_id, orders(*)')
           .eq('razorpay_order_id', rzpOrderId)
           .maybeSingle();
+        order = (payLookup as any)?.orders || null;
+      }
+      if (!order && rzpOrderId) {
+        const { data: directOrd } = await serviceClient
+          .from('orders')
+          .select('*')
+          .eq('razorpay_order_id', rzpOrderId)
+          .maybeSingle();
+        order = directOrd;
+      }
+      if (!order && qrEntity?.notes?.trenzo_order_id) {
+        const { data: notedOrd } = await serviceClient
+          .from('orders')
+          .select('*')
+          .eq('id', qrEntity.notes.trenzo_order_id)
+          .maybeSingle();
+        order = notedOrd;
+      }
 
-        let order = (payLookup as any)?.orders || null;
-        if (!order) {
-          const { data: directOrd } = await serviceClient
-            .from('orders')
-            .select('*')
-            .eq('razorpay_order_id', rzpOrderId)
-            .maybeSingle();
-          order = directOrd;
-        }
+      if (order && payEntity && rzpPaymentId) {
+        const expectedPaise = Math.round(Number(order.grand_total) * 100);
+        const paidPaise = Number(payEntity.amount || 0);
+        const currencyOk = String(payEntity.currency || 'INR').toUpperCase() === 'INR';
 
-        if (order && payEntity) {
-          const expectedPaise = Math.round(Number(order.grand_total) * 100);
-          const paidPaise = Number(payEntity.amount || 0);
-          const currencyOk = String(payEntity.currency || 'INR').toUpperCase() === 'INR';
-
-          if (paidPaise === expectedPaise && currencyOk) {
-            if (eventType === 'payment.authorized' && !payEntity.captured) {
-              await serviceClient
-                .from('payments')
-                .update({
-                  razorpay_payment_id: rzpPaymentId,
-                  payment_method: payEntity.method || null,
-                  status: 'authorized',
-                })
-                .eq('order_id', order.id)
-                .eq('razorpay_order_id', rzpOrderId)
-                .neq('status', 'paid');
-              await serviceClient
-                .from('orders')
-                .update({ payment_status: 'authorized', razorpay_payment_id: rzpPaymentId })
-                .eq('id', order.id)
-                .eq('payment_status', 'pending');
-              finalStatus = 'processed';
-            } else {
-              await serviceClient.rpc('confirm_razorpay_payment_tx', {
-                p_order_id: order.id,
-                p_razorpay_order_id: rzpOrderId,
-                p_razorpay_payment_id: rzpPaymentId,
-                p_payment_method: payEntity.method || 'razorpay',
-                p_amount: Number(order.grand_total),
-                p_signature_verified: true,
-                p_provider_metadata: { webhook_event: eventType, method: payEntity.method },
-                p_source: `webhook:${eventType}`,
-              });
-              finalStatus = 'processed';
-            }
+        if (paidPaise === expectedPaise && currencyOk) {
+          if (eventType === 'payment.authorized' && !payEntity.captured) {
+            await serviceClient
+              .from('payments')
+              .update({
+                razorpay_payment_id: rzpPaymentId,
+                payment_method: payEntity.method || null,
+                status: 'authorized',
+              })
+              .eq('order_id', order.id)
+              .neq('status', 'paid');
+            await serviceClient
+              .from('orders')
+              .update({ payment_status: 'authorized', razorpay_payment_id: rzpPaymentId })
+              .eq('id', order.id)
+              .eq('payment_status', 'pending');
+            finalStatus = 'processed';
+          } else {
+            await serviceClient.rpc('confirm_razorpay_payment_tx', {
+              p_order_id: order.id,
+              p_razorpay_order_id: rzpOrderId || order.razorpay_order_id || null,
+              p_razorpay_payment_id: rzpPaymentId,
+              p_payment_method: payEntity.method || (rzpQrId ? 'qr_code' : 'razorpay'),
+              p_amount: Number(order.grand_total),
+              p_signature_verified: true,
+              p_provider_metadata: {
+                webhook_event: eventType,
+                method: payEntity.method,
+                qr_id: rzpQrId || undefined,
+              },
+              p_source: `webhook:${eventType}`,
+              p_razorpay_qr_id: rzpQrId,
+            });
+            finalStatus = 'processed';
           }
         }
       }

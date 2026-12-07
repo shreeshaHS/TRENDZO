@@ -9,6 +9,7 @@ import {
   Lock,
   MapPin,
   Plus,
+  QrCode,
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
@@ -17,7 +18,11 @@ import { useCart } from '../../hooks/useCart';
 import { useToast } from '../../hooks/useToast';
 import { checkPincodeDelivery, computeDeliveryEstimate } from '../../features/store/storeService';
 import { calculateGstOrderBreakdown, resolveEffectiveTaxRate } from '../../lib/gst';
-import { executeRazorpayCheckout } from '../../lib/razorpay';
+import {
+  executeRazorpayCheckout,
+  markRazorpayPaymentFailed,
+  verifyRazorpayPayment,
+} from '../../lib/razorpay';
 import { formatINR } from '../../lib/formatters';
 import { validatePincode } from '../../lib/validators';
 import { getErrorMessage, supabase } from '../../lib/supabase';
@@ -60,10 +65,13 @@ export function CheckoutPage() {
 
   const [paymentMethod, setPaymentMethod] = useState('razorpay');
   const [paymentState, setPaymentState] = useState({
-    phase: 'idle', // idle | processing | verifying | failed | cancelled
+    phase: 'idle', // idle | processing | verifying | qr_pending | failed | cancelled
     order: null,
+    qrCode: null,
     message: '',
   });
+  const [checkingQr, setCheckingQr] = useState(false);
+  const [qrRemainingSec, setQrRemainingSec] = useState(0);
 
   const [addrModalOpen, setAddrModalOpen] = useState(false);
   const [addrForm, setAddrForm] = useState(EMPTY_ADDR);
@@ -239,12 +247,109 @@ export function CheckoutPage() {
     };
   }, [serverPricing, fallbackGst, platformSettings, deliveryEstimate?.codAvailable]);
 
-  // Auto-switch off COD if selected address isn't COD-eligible
+  const qrEnabled = useMemo(() => {
+    if (!totals.razorpayEnabled) return false;
+    const supported = platformSettings?.supported_payment_methods;
+    if (!Array.isArray(supported) || supported.length === 0) return true;
+    return supported.includes('qr_code') || supported.includes('upi');
+  }, [totals.razorpayEnabled, platformSettings?.supported_payment_methods]);
+
+  // Auto-switch off COD if selected address isn't COD-eligible, or off QR if disabled
   useEffect(() => {
     if (paymentMethod === 'cod' && !totals.codAllowed && totals.razorpayEnabled) {
       setPaymentMethod('razorpay');
+    } else if (paymentMethod === 'razorpay_qr' && !qrEnabled && totals.razorpayEnabled) {
+      setPaymentMethod('razorpay');
     }
-  }, [paymentMethod, totals.codAllowed, totals.razorpayEnabled]);
+  }, [paymentMethod, totals.codAllowed, totals.razorpayEnabled, qrEnabled]);
+
+  useEffect(() => {
+    if (paymentState.phase !== 'qr_pending' || !paymentState.qrCode?.id || !paymentState.order?.id) {
+      return undefined;
+    }
+
+    let cancelled = false;
+    const poll = async () => {
+      if (cancelled) return;
+      try {
+        const res = await verifyRazorpayPayment({
+          orderId: paymentState.order.id,
+          razorpayQrId: paymentState.qrCode.id,
+        });
+        if (!cancelled && res?.verified) {
+          await refreshCart();
+          const ord = res.order || paymentState.order;
+          toast.success('UPI QR Payment verified!', `Order ${ord.order_number} confirmed.`);
+          navigate(`/order-success/${ord.id}`, { replace: true });
+        }
+      } catch {
+        // Keep polling while awaiting bank settlement
+      }
+    };
+
+    const pollTimer = setInterval(poll, 4000);
+    const updateCountdown = () => {
+      const closeBy = Number(paymentState.qrCode?.closeBy || 0);
+      if (!closeBy) {
+        setQrRemainingSec(0);
+        return;
+      }
+      setQrRemainingSec(Math.max(0, closeBy - Math.floor(Date.now() / 1000)));
+    };
+    updateCountdown();
+    const tickTimer = setInterval(updateCountdown, 1000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(pollTimer);
+      clearInterval(tickTimer);
+    };
+  }, [paymentState.phase, paymentState.qrCode, paymentState.order, refreshCart, toast, navigate]);
+
+  const handleManualQrVerify = async () => {
+    if (!paymentState.order?.id || !paymentState.qrCode?.id) return;
+    setCheckingQr(true);
+    try {
+      const res = await verifyRazorpayPayment({
+        orderId: paymentState.order.id,
+        razorpayQrId: paymentState.qrCode.id,
+      });
+      if (res?.verified) {
+        await refreshCart();
+        const ord = res.order || paymentState.order;
+        toast.success('UPI QR Payment verified!', `Order ${ord.order_number} confirmed.`);
+        navigate(`/order-success/${ord.id}`, { replace: true });
+        return;
+      }
+      toast.info(
+        'Awaiting payment confirmation',
+        'Complete the payment in your UPI app; confirmation happens automatically.'
+      );
+    } catch (err) {
+      toast.error('QR status check failed', getErrorMessage(err));
+    } finally {
+      setCheckingQr(false);
+    }
+  };
+
+  const handleCancelQr = async () => {
+    const ord = paymentState.order;
+    const qrId = paymentState.qrCode?.id;
+    if (ord?.id && qrId) {
+      await markRazorpayPaymentFailed({
+        orderId: ord.id,
+        razorpayQrId: qrId,
+        reason: 'UPI QR cancelled by customer',
+        status: 'cancelled',
+      }).catch(() => {});
+    }
+    setPaymentState({
+      phase: 'cancelled',
+      order: ord,
+      qrCode: null,
+      message: 'UPI QR payment was cancelled. Retry anytime to complete your order.',
+    });
+  };
 
   const handleSaveNewAddress = async (e) => {
     e.preventDefault();
@@ -291,7 +396,7 @@ export function CheckoutPage() {
 
   const runPaymentForPayload = async (payload) => {
     setPlacingOrder(true);
-    setPaymentState({ phase: 'processing', order: paymentState.order, message: '' });
+    setPaymentState({ phase: 'processing', order: paymentState.order, qrCode: null, message: '' });
 
     try {
       const res = await executeRazorpayCheckout({
@@ -301,6 +406,7 @@ export function CheckoutPage() {
           setPaymentState({
             phase: 'verifying',
             order: ord,
+            qrCode: null,
             message: 'Verifying payment securely with TRENZO backend...',
           }),
         onVerified: async (verifyRes) => {
@@ -314,6 +420,7 @@ export function CheckoutPage() {
           setPaymentState({
             phase: 'failed',
             order,
+            qrCode: null,
             message: error || 'Payment could not be completed. You can retry safely below.',
           });
           toast.error('Payment failed', error);
@@ -323,6 +430,7 @@ export function CheckoutPage() {
           setPaymentState({
             phase: 'cancelled',
             order,
+            qrCode: null,
             message: 'Payment checkout was closed before completion. Retry anytime to pay for your order.',
           });
         },
@@ -332,11 +440,20 @@ export function CheckoutPage() {
         await refreshCart();
         toast.success('COD Order placed!', `Order ${res.order.order_number} recorded.`);
         navigate(`/order-success/${res.order.id}`, { replace: true });
+      } else if (res?.mode === 'dynamic_qr' && res.qrCode && res.order) {
+        await refreshCart();
+        setPaymentState({
+          phase: 'qr_pending',
+          order: res.order,
+          qrCode: res.qrCode,
+          message: 'Scan this dynamic UPI QR code using Google Pay, PhonePe, Paytm, or BHIM.',
+        });
       }
     } catch (err) {
       setPaymentState((prev) => ({
         ...prev,
         phase: 'failed',
+        qrCode: null,
         message: getErrorMessage(err),
       }));
       toast.error('Checkout error', getErrorMessage(err));
@@ -375,9 +492,15 @@ export function CheckoutPage() {
     );
   }
 
-  // If a pending/failed Razorpay order was just created from this checkout, show dedicated retry/status screen
-  if (paymentState.order && ['verifying', 'failed', 'cancelled'].includes(paymentState.phase)) {
+  // If a pending/QR/failed Razorpay order was just created from this checkout, show dedicated screen
+  if (
+    paymentState.order &&
+    ['verifying', 'qr_pending', 'failed', 'cancelled'].includes(paymentState.phase)
+  ) {
     const ord = paymentState.order;
+    const qrMinutes = String(Math.floor(qrRemainingSec / 60)).padStart(2, '0');
+    const qrSeconds = String(qrRemainingSec % 60).padStart(2, '0');
+
     return (
       <div className="mx-auto max-w-xl px-4 py-12">
         <div className="rounded-2xl border border-border bg-surface1 p-6 text-center shadow-xl sm:p-8">
@@ -388,6 +511,69 @@ export function CheckoutPage() {
                 Verifying Payment
               </h1>
               <p className="mt-1 text-xs text-textSecondary">{paymentState.message}</p>
+            </>
+          ) : paymentState.phase === 'qr_pending' && paymentState.qrCode ? (
+            <>
+              <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-accentSoft text-accent">
+                <QrCode className="h-5 w-5" />
+              </div>
+              <h1 className="mt-3 font-display text-xl font-bold text-textPrimary">
+                Scan &amp; Pay via UPI QR
+              </h1>
+              <p className="mt-1 text-xs text-textSecondary">
+                Order <strong className="font-mono text-accent">{ord.order_number}</strong> · Amount{' '}
+                <strong className="text-textPrimary">{formatINR(ord.grand_total)}</strong>
+              </p>
+
+              <div className="mt-5 inline-flex flex-col items-center rounded-2xl border border-border bg-white p-4 shadow-sm">
+                <img
+                  src={paymentState.qrCode.imageUrl}
+                  alt="Razorpay Dynamic UPI QR Code"
+                  className="h-60 w-60 object-contain"
+                />
+                <p className="mt-2 text-[11px] font-medium text-neutral-700">
+                  Google Pay · PhonePe · Paytm · BHIM · Any UPI App
+                </p>
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-3 text-xs">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-surface2 px-3 py-1 text-textSecondary">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
+                  Listening for automatic confirmation...
+                </span>
+                {paymentState.qrCode.closeBy && (
+                  <Badge tone={qrRemainingSec > 60 ? 'neutral' : 'warning'}>
+                    {qrRemainingSec > 0
+                      ? `Expires in ${qrMinutes}:${qrSeconds}`
+                      : 'QR expired — regenerate below'}
+                  </Badge>
+                )}
+              </div>
+
+              <div className="mt-6 flex flex-wrap justify-center gap-3">
+                <Button loading={checkingQr} onClick={handleManualQrVerify}>
+                  <span className="inline-flex items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4" /> I&apos;ve Paid — Verify Now
+                  </span>
+                </Button>
+                <Button
+                  variant="secondary"
+                  loading={placingOrder}
+                  onClick={() =>
+                    runPaymentForPayload({
+                      orderId: ord.id,
+                      paymentMethod: 'razorpay',
+                    })
+                  }
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <CreditCard className="h-4 w-4" /> Cards / NetBanking / UPI App
+                  </span>
+                </Button>
+                <Button variant="ghost" onClick={handleCancelQr}>
+                  Cancel QR
+                </Button>
+              </div>
             </>
           ) : (
             <>
@@ -419,6 +605,22 @@ export function CheckoutPage() {
                     <RefreshCw className="h-4 w-4" /> Retry Razorpay Payment
                   </span>
                 </Button>
+                {qrEnabled && (
+                  <Button
+                    variant="secondary"
+                    loading={placingOrder}
+                    onClick={() =>
+                      runPaymentForPayload({
+                        orderId: ord.id,
+                        paymentMethod: 'razorpay_qr',
+                      })
+                    }
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <QrCode className="h-4 w-4" /> Generate UPI QR
+                    </span>
+                  </Button>
+                )}
                 <Link to={`/account/orders/${ord.id}`}>
                   <Button variant="secondary">View Order Details</Button>
                 </Link>
@@ -608,6 +810,38 @@ export function CheckoutPage() {
                 </label>
               )}
 
+              {qrEnabled && (
+                <label
+                  className={`cursor-pointer rounded-xl border p-4 transition-colors ${
+                    paymentMethod === 'razorpay_qr'
+                      ? 'border-accent bg-accentSoft/30'
+                      : 'border-border bg-surface2 hover:border-borderStrong'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="radio"
+                        name="payment_method"
+                        value="razorpay_qr"
+                        checked={paymentMethod === 'razorpay_qr'}
+                        onChange={() => setPaymentMethod('razorpay_qr')}
+                        className="accent-accent"
+                      />
+                      <QrCode className="h-4 w-4 text-accent" />
+                      <span className="text-sm font-semibold text-textPrimary">
+                        UPI QR Code (Scan &amp; Pay)
+                      </span>
+                    </div>
+                    <Badge tone="accent">Instant</Badge>
+                  </div>
+                  <p className="mt-2 text-xs text-textSecondary">
+                    Generates a dynamic Razorpay UPI QR code for Google Pay, PhonePe, Paytm &amp;
+                    BHIM with automatic verification.
+                  </p>
+                </label>
+              )}
+
               <label
                 className={`rounded-xl border p-4 transition-colors ${
                   !totals.codAllowed
@@ -729,13 +963,16 @@ export function CheckoutPage() {
                 summary.hasUnavailableItems ||
                 deliveryEstimate?.serviceable === false ||
                 (paymentMethod === 'razorpay' && !totals.razorpayEnabled) ||
+                (paymentMethod === 'razorpay_qr' && !qrEnabled) ||
                 (paymentMethod === 'cod' && !totals.codAllowed)
               }
               onClick={handlePlaceOrder}
             >
               <span className="inline-flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4" />
-                {paymentMethod === 'razorpay'
+                {paymentMethod === 'razorpay_qr'
+                  ? `Pay ${formatINR(totals.grandTotal)} via UPI QR`
+                  : paymentMethod === 'razorpay'
                   ? `Pay ${formatINR(totals.grandTotal)} via Razorpay`
                   : `Place COD Order (${formatINR(totals.grandTotal)})`}
               </span>
