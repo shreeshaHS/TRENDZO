@@ -91,7 +91,7 @@ export function StoreLayout() {
   }, []);
 
   const rootCategories = useMemo(
-    () => categories.filter((c) => !c.parent_id).slice(0, 7),
+    () => categories.filter((c) => !c.parent_id),
     [categories]
   );
 
