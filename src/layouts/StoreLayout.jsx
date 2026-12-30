@@ -520,20 +520,37 @@ export function StoreLayout() {
             <h3 className="text-xs font-semibold uppercase tracking-wider text-textPrimary">
               Support & Legal
             </h3>
-            <div className="mt-3 space-y-2 text-xs text-textSecondary">
-              <p>Currency: {settings?.default_currency || 'INR'} (₹)</p>
-              {settings?.support_email && <p>Email: {settings.support_email}</p>}
-              {settings?.support_phone && <p>Phone: {settings.support_phone}</p>}
-              {settings?.platform_legal_name && <p>{settings.platform_legal_name}</p>}
+            <ul className="mt-3 space-y-2 text-xs text-textSecondary">
+              <li>
+                <Link to="/return-policy" className="hover:text-accent">Return & Refund Policy</Link>
+              </li>
+              <li>
+                <Link to="/shipping-policy" className="hover:text-accent">Shipping Policy</Link>
+              </li>
+              <li>
+                <Link to="/privacy-policy" className="hover:text-accent">Privacy Policy</Link>
+              </li>
+              <li>
+                <Link to="/terms" className="hover:text-accent">Terms & Conditions</Link>
+              </li>
+              <li>
+                <Link to="/contact" className="hover:text-accent">Contact Us</Link>
+              </li>
+              <li className="pt-1 text-textMuted">
+                Currency: {settings?.default_currency || 'INR'} (₹)
+              </li>
+              {settings?.support_email && <li>Email: {settings.support_email}</li>}
+              {settings?.support_phone && <li>Phone: {settings.support_phone}</li>}
+              {settings?.platform_legal_name && <li>{settings.platform_legal_name}</li>}
               {settings?.platform_gstin && (
-                <p className="font-mono text-[11px] text-textMuted">GSTIN: {settings.platform_gstin}</p>
+                <li className="font-mono text-[11px] text-textMuted">GSTIN: {settings.platform_gstin}</li>
               )}
-              <p className="pt-1">
+              <li className="pt-1">
                 <Link to="/staff/login" className="font-semibold text-accent hover:underline">
                   Staff Operations Portal →
                 </Link>
-              </p>
-            </div>
+              </li>
+            </ul>
           </div>
         </div>
         <div className="border-t border-border px-4 py-4 text-center text-xs text-textMuted">

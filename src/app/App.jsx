@@ -23,6 +23,7 @@ import { InventoryMovementsPage } from '../pages/InventoryMovementsPage';
 import { SuppliersPage } from '../pages/SuppliersPage';
 import { OrdersPage } from '../pages/OrdersPage';
 import { OrderDetailPage } from '../pages/OrderDetailPage';
+import { ReturnsPage } from '../pages/ReturnsPage';
 import { CustomersPage } from '../pages/CustomersPage';
 import { CouponsPage } from '../pages/CouponsPage';
 import { PromotionsPage } from '../pages/PromotionsPage';
@@ -56,6 +57,13 @@ import { OrderSuccessPage } from '../pages/store/OrderSuccessPage';
 import { AccountPage } from '../pages/store/AccountPage';
 import { AddressesPage } from '../pages/store/AddressesPage';
 import { CustomerOrdersPage } from '../pages/store/CustomerOrdersPage';
+import {
+  ContactPage,
+  PrivacyPolicyPage,
+  ReturnPolicyPage,
+  ShippingPolicyPage,
+  TermsPage,
+} from '../pages/store/PolicyPages';
 
 // Phase 3 Staff Panel Pages
 import { StaffLoginPage } from '../pages/staff/StaffLoginPage';
@@ -109,6 +117,11 @@ export function App() {
                   <Route path="register" element={<CustomerRegisterPage />} />
                   <Route path="forgot-password" element={<ForgotPasswordPage />} />
                   <Route path="cart" element={<CartPage />} />
+                  <Route path="return-policy" element={<ReturnPolicyPage />} />
+                  <Route path="shipping-policy" element={<ShippingPolicyPage />} />
+                  <Route path="privacy-policy" element={<PrivacyPolicyPage />} />
+                  <Route path="terms" element={<TermsPage />} />
+                  <Route path="contact" element={<ContactPage />} />
                   <Route
                     path="wishlist"
                     element={
@@ -189,6 +202,7 @@ export function App() {
                   <Route path="suppliers" element={<Guarded permission="suppliers.read"><SuppliersPage /></Guarded>} />
                   <Route path="orders" element={<Guarded permission="orders.read"><OrdersPage /></Guarded>} />
                   <Route path="orders/:id" element={<Guarded permission="orders.read"><OrderDetailPage /></Guarded>} />
+                  <Route path="returns" element={<Guarded permission="orders.read"><ReturnsPage portal="admin" /></Guarded>} />
                   <Route path="deliveries" element={<Guarded permission="delivery.read"><StaffDeliveriesPage /></Guarded>} />
                   <Route path="customers" element={<Guarded permission="customers.read"><CustomersPage /></Guarded>} />
                   <Route path="coupons" element={<Guarded permission="marketing.read"><CouponsPage /></Guarded>} />
@@ -222,6 +236,7 @@ export function App() {
                   <Route path="notifications" element={<NotificationsPage />} />
                   <Route path="orders" element={<StaffGuarded permission="orders.read"><StaffOrdersPage /></StaffGuarded>} />
                   <Route path="orders/:id" element={<StaffGuarded permission="orders.read"><StaffOrdersPage /></StaffGuarded>} />
+                  <Route path="returns" element={<StaffGuarded permission="orders.read"><ReturnsPage portal="staff" /></StaffGuarded>} />
                   <Route path="products" element={<StaffGuarded permission="catalog.read"><StaffProductsPage /></StaffGuarded>} />
                   <Route path="inventory" element={<StaffGuarded permission="inventory.read"><InventoryPage /></StaffGuarded>} />
                   <Route path="inventory/movements" element={<StaffGuarded permission="inventory.read"><InventoryMovementsPage /></StaffGuarded>} />

@@ -25,6 +25,7 @@ import {
   UserCog,
   CreditCard,
   FileText,
+  RotateCcw,
 } from 'lucide-react';
 
 export const ADMIN_NAV_GROUPS = [
@@ -59,6 +60,7 @@ export const ADMIN_NAV_GROUPS = [
     label: 'Sales Operations',
     items: [
       { to: '/admin/orders', label: 'Orders', icon: ShoppingCart, permission: 'orders.read' },
+      { to: '/admin/returns', label: 'Return Requests', icon: RotateCcw, permission: 'orders.read' },
       { to: '/admin/deliveries', label: 'Deliveries & Shipments', icon: Truck, permission: 'delivery.read' },
       { to: '/admin/customers', label: 'Customers', icon: Users, permission: 'customers.read' },
     ],
@@ -137,6 +139,7 @@ export const STAFF_NAV_GROUPS = [
     label: 'Operations',
     items: [
       { to: '/staff/orders', label: 'Orders', icon: ShoppingCart, permission: 'orders.read' },
+      { to: '/staff/returns', label: 'Return Requests', icon: RotateCcw, permission: 'orders.read' },
       { to: '/staff/products', label: 'Products', icon: Package, permission: 'catalog.read' },
       { to: '/staff/inventory', label: 'Inventory', icon: Boxes, permission: 'inventory.read', end: true },
       { to: '/staff/inventory/movements', label: 'Stock Movements', icon: ArrowLeftRight, permission: 'inventory.read' },

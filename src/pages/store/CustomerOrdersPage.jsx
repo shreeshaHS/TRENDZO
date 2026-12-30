@@ -1,17 +1,29 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, CreditCard, FileDown, Package, RefreshCw } from 'lucide-react';
+import { ArrowLeft, CreditCard, FileDown, Package, RefreshCw, RotateCcw } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
 import { formatDateTime, formatINR } from '../../lib/formatters';
 import { fetchOrderShipments } from '../../lib/delivery';
 import { downloadInvoicePdf, fetchOrderInvoice } from '../../lib/invoices';
 import { executeRazorpayCheckout } from '../../lib/razorpay';
+import {
+  cancelReturnRequest,
+  evaluateOrderReturnEligibility,
+  fetchOrderReturnRequests,
+  formatReturnReason,
+  RETURN_REASONS,
+  RETURN_STATUS_LABELS,
+  submitReturnRequest,
+} from '../../lib/returns';
+import { fetchStorefrontSettings } from '../../features/store/storeService';
 import { getErrorMessage, supabase } from '../../lib/supabase';
 import { ShipmentTrackingView } from '../../components/delivery/ShipmentTrackingView';
 import { Button } from '../../components/ui/Button';
 import { Badge, statusToTone } from '../../components/ui/Badge';
 import { Card } from '../../components/ui/Card';
+import { Modal } from '../../components/ui/Modal';
+import { Select, Textarea } from '../../components/ui/FormFields';
 import { EmptyState, ErrorBanner, LoadingSkeleton } from '../../components/ui/StateViews';
 
 export function CustomerOrdersPage() {
@@ -123,8 +135,15 @@ function CustomerOrderDetailView({ orderId, userId }) {
   const [refunds, setRefunds] = useState([]);
   const [invoice, setInvoice] = useState(null);
   const [history, setHistory] = useState([]);
+  const [returnRequests, setReturnRequests] = useState([]);
+  const [storeSettings, setStoreSettings] = useState(null);
   const [loading, setLoading] = useState(true);
   const [retryingPayment, setRetryingPayment] = useState(false);
+  const [returnModalOpen, setReturnModalOpen] = useState(false);
+  const [returnReason, setReturnReason] = useState('damaged');
+  const [returnNote, setReturnNote] = useState('');
+  const [submittingReturn, setSubmittingReturn] = useState(false);
+  const [cancellingReturnId, setCancellingReturnId] = useState(null);
   const [error, setError] = useState(null);
 
   const loadOrder = useCallback(async () => {
@@ -140,6 +159,8 @@ function CustomerOrderDetailView({ orderId, userId }) {
         payRes,
         refRes,
         invRow,
+        retRows,
+        wsRow,
       ] = await Promise.all([
         supabase
           .from('orders')
@@ -167,6 +188,8 @@ function CustomerOrderDetailView({ orderId, userId }) {
           .order('created_at', { ascending: false })
           .then((r) => (r.error ? [] : r.data || [])),
         fetchOrderInvoice(orderId).catch(() => null),
+        fetchOrderReturnRequests(orderId).catch(() => []),
+        fetchStorefrontSettings().catch(() => null),
       ]);
       if (oErr) throw oErr;
       if (iErr) throw iErr;
@@ -177,6 +200,8 @@ function CustomerOrderDetailView({ orderId, userId }) {
       setPayments(payRes);
       setRefunds(refRes);
       setInvoice(invRow);
+      setReturnRequests(retRows);
+      setStoreSettings(wsRow);
       setHistory(histRows || []);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -210,6 +235,40 @@ function CustomerOrderDetailView({ orderId, userId }) {
     }
   };
 
+  const handleSubmitReturn = async (e) => {
+    e.preventDefault();
+    if (!order) return;
+    setSubmittingReturn(true);
+    try {
+      const created = await submitReturnRequest({
+        orderId: order.id,
+        reasonCode: returnReason,
+        customerNote: returnNote,
+      });
+      toast.success('Return request submitted', `Reference: ${created.request_number}`);
+      setReturnModalOpen(false);
+      setReturnNote('');
+      await loadOrder();
+    } catch (err) {
+      toast.error('Unable to submit return request', getErrorMessage(err));
+    } finally {
+      setSubmittingReturn(false);
+    }
+  };
+
+  const handleCancelReturn = async (requestId) => {
+    setCancellingReturnId(requestId);
+    try {
+      await cancelReturnRequest(requestId);
+      toast.success('Return request cancelled');
+      await loadOrder();
+    } catch (err) {
+      toast.error('Failed to cancel return request', getErrorMessage(err));
+    } finally {
+      setCancellingReturnId(null);
+    }
+  };
+
   useEffect(() => {
     loadOrder();
   }, [loadOrder]);
@@ -234,6 +293,13 @@ function CustomerOrderDetailView({ orderId, userId }) {
   }
 
   const addr = order.shipping_address_snapshot || {};
+  const returnEligibility = evaluateOrderReturnEligibility({
+    order,
+    shipments,
+    history,
+    existingRequests: returnRequests,
+    settings: storeSettings,
+  });
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-6 px-4 py-8 sm:px-6 lg:px-8">
@@ -455,8 +521,112 @@ function CustomerOrderDetailView({ orderId, userId }) {
               )}
             </div>
           </Card>
+
+          <Card title="Returns & Policy" action={<RotateCcw className="h-4 w-4 text-textMuted" />}>
+            <div className="space-y-3 text-xs">
+              <p className="text-textSecondary">{returnEligibility.reason}</p>
+
+              {returnEligibility.eligible && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="w-full"
+                  onClick={() => setReturnModalOpen(true)}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <RotateCcw className="h-3.5 w-3.5" /> Request Return
+                  </span>
+                </Button>
+              )}
+
+              {returnRequests.length > 0 && (
+                <div className="space-y-2 border-t border-border pt-2">
+                  <p className="font-semibold text-textPrimary">Return History</p>
+                  {returnRequests.map((req) => (
+                    <div
+                      key={req.id}
+                      className="space-y-1.5 rounded-lg border border-border bg-surface2 p-2.5 text-[11px]"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono font-semibold text-textPrimary">
+                          {req.request_number}
+                        </span>
+                        <Badge tone={statusToTone(req.status)}>
+                          {RETURN_STATUS_LABELS[req.status] || req.status}
+                        </Badge>
+                      </div>
+                      <p className="text-textSecondary">
+                        Reason: {formatReturnReason(req.reason_code)}
+                      </p>
+                      {req.resolution_note && (
+                        <p className="text-textMuted">Note: {req.resolution_note}</p>
+                      )}
+                      {req.status === 'requested' && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          loading={cancellingReturnId === req.id}
+                          onClick={() => handleCancelReturn(req.id)}
+                        >
+                          Cancel Request
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <Link to="/return-policy" className="block text-[11px] text-accent hover:underline">
+                Read full Return &amp; Refund Policy →
+              </Link>
+            </div>
+          </Card>
         </div>
       </div>
+
+      <Modal
+        open={returnModalOpen}
+        onClose={() => setReturnModalOpen(false)}
+        title={`Request Return · ${order.order_number}`}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setReturnModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" form="customer-return-form" loading={submittingReturn}>
+              Submit Return Request
+            </Button>
+          </>
+        }
+      >
+        <form id="customer-return-form" onSubmit={handleSubmitReturn} className="space-y-4">
+          <Select
+            id="ret-reason"
+            label="Return Reason"
+            required
+            value={returnReason}
+            onChange={(e) => setReturnReason(e.target.value)}
+          >
+            {RETURN_REASONS.map((r) => (
+              <option key={r.code} value={r.code}>
+                {r.label}
+              </option>
+            ))}
+          </Select>
+          <Textarea
+            id="ret-note"
+            label="Additional Details (optional)"
+            rows={3}
+            placeholder="Describe the issue or pickup instructions..."
+            value={returnNote}
+            onChange={(e) => setReturnNote(e.target.value)}
+          />
+          <p className="text-xs text-textMuted">
+            Refundable order amount: <strong className="text-textPrimary">{formatINR(order.grand_total)}</strong>.
+            Items must be unused and in original packaging.
+          </p>
+        </form>
+      </Modal>
     </div>
   );
 }

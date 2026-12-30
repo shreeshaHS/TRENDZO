@@ -35,6 +35,7 @@ export function statusToTone(status) {
     case 'draft':
     case 'processing':
     case 'confirmed':
+    case 'requested':
     case 'partially_refunded':
     case 'credit_note':
     case 'warning':
@@ -44,6 +45,7 @@ export function statusToTone(status) {
     case 'in_transit':
     case 'authorized':
     case 'received':
+    case 'pickup_scheduled':
     case 'info':
       return 'info';
     case 'out_for_delivery':

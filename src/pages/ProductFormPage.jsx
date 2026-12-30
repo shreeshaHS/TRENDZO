@@ -39,6 +39,8 @@ const INITIAL_PRODUCT = {
   status: 'draft',
   moderation_status: 'approved',
   is_featured: false,
+  is_returnable: true,
+  return_window_days_override: '',
   specifications: [],
 };
 
@@ -150,6 +152,8 @@ export function ProductFormPage() {
           status: prod.status || 'draft',
           moderation_status: prod.moderation_status || 'approved',
           is_featured: Boolean(prod.is_featured),
+          is_returnable: prod.is_returnable !== false,
+          return_window_days_override: prod.return_window_days_override ?? '',
           specifications: Array.isArray(prod.specifications) ? prod.specifications : [],
         });
         setImages(imgRows || []);
@@ -257,6 +261,9 @@ export function ProductFormPage() {
         status: form.status,
         moderation_status: form.moderation_status,
         is_featured: Boolean(form.is_featured),
+        is_returnable: Boolean(form.is_returnable),
+        return_window_days_override:
+          form.return_window_days_override !== '' ? Number(form.return_window_days_override) : null,
         specifications: cleanSpecs,
         updated_by: user?.id || null,
       };
@@ -749,7 +756,7 @@ export function ProductFormPage() {
               )}
             </div>
 
-            <div className="mt-4 flex flex-wrap gap-6">
+            <div className="mt-4 flex flex-wrap items-end gap-6">
               <Checkbox
                 id="prod-platform-owned"
                 label="Platform-owned inventory (Trenzo direct)"
@@ -762,6 +769,28 @@ export function ProductFormPage() {
                 checked={form.is_featured}
                 onChange={(e) => setForm({ ...form, is_featured: e.target.checked })}
               />
+              <Checkbox
+                id="prod-returnable"
+                label="Eligible for customer return"
+                checked={form.is_returnable}
+                onChange={(e) => setForm({ ...form, is_returnable: e.target.checked })}
+              />
+              {form.is_returnable && (
+                <div className="w-56">
+                  <Input
+                    id="prod-return-days"
+                    type="number"
+                    min="0"
+                    max="90"
+                    label="Return Window Override (days)"
+                    placeholder="Default from Settings"
+                    value={form.return_window_days_override}
+                    onChange={(e) =>
+                      setForm({ ...form, return_window_days_override: e.target.value })
+                    }
+                  />
+                </div>
+              )}
             </div>
 
             {/* Per-Product Technical / Custom Specifications */}

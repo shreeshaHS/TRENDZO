@@ -7,6 +7,7 @@ import {
   MapPin,
   Minus,
   Plus,
+  RotateCcw,
   ShieldCheck,
   ShoppingBag,
   Star,
@@ -17,6 +18,7 @@ import {
   checkPincodeDelivery,
   computeDeliveryEstimate,
   fetchProductDetailBySlug,
+  fetchStorefrontSettings,
   mergeProductSpecifications,
 } from '../../features/store/storeService';
 import { calculateDiscountPercent, formatDate, formatINR } from '../../lib/formatters';
@@ -44,6 +46,7 @@ export function ProductDetailPage() {
   const toast = useToast();
 
   const [product, setProduct] = useState(null);
+  const [storeSettings, setStoreSettings] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -65,8 +68,12 @@ export function ProductDetailPage() {
     setLoading(true);
     setError(null);
     try {
-      const data = await fetchProductDetailBySlug(slug);
+      const [data, ws] = await Promise.all([
+        fetchProductDetailBySlug(slug),
+        fetchStorefrontSettings().catch(() => null),
+      ]);
       setProduct(data);
+      setStoreSettings(ws);
       if (data) {
         const defVar = data.defaultVariant;
         setSelectedVariantId(defVar?.id || null);
@@ -611,6 +618,23 @@ export function ProductDetailPage() {
                 {pincodeStatus.message}
               </p>
             )}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-textSecondary">
+              <span className="inline-flex items-center gap-1.5">
+                <RotateCcw className="h-3.5 w-3.5 text-accent" />
+                {storeSettings?.returns_enabled === false
+                  ? 'Returns disabled by store settings'
+                  : product.is_returnable === false
+                  ? 'Non-returnable item'
+                  : `${Number(
+                      product.return_window_days_override ??
+                        storeSettings?.return_window_days ??
+                        7
+                    )}-day return policy`}
+              </span>
+              <Link to="/return-policy" className="text-accent hover:underline">
+                View Return Policy
+              </Link>
+            </div>
           </div>
         </div>
       </div>

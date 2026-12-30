@@ -84,6 +84,11 @@ export function WebsiteSettingsPage() {
     notify_payment_failed: true,
     notify_refund_status: true,
     notify_invoice_ready: true,
+    returns_enabled: true,
+    return_window_days: 7,
+    refund_processing_days: 5,
+    return_policy_summary:
+      'Eligible delivered items can be returned within the active return window in unused original condition with intact packaging, tags, and accessories.',
   });
 
   const loadSettings = useCallback(async () => {
@@ -150,6 +155,12 @@ export function WebsiteSettingsPage() {
           notify_payment_failed: data.notify_payment_failed !== false,
           notify_refund_status: data.notify_refund_status !== false,
           notify_invoice_ready: data.notify_invoice_ready !== false,
+          returns_enabled: data.returns_enabled !== false,
+          return_window_days: data.return_window_days ?? 7,
+          refund_processing_days: data.refund_processing_days ?? 5,
+          return_policy_summary:
+            data.return_policy_summary ||
+            'Eligible delivered items can be returned within the active return window in unused original condition with intact packaging, tags, and accessories.',
         }));
       }
     } catch (err) {
@@ -237,6 +248,10 @@ export function WebsiteSettingsPage() {
         notify_payment_failed: Boolean(form.notify_payment_failed),
         notify_refund_status: Boolean(form.notify_refund_status),
         notify_invoice_ready: Boolean(form.notify_invoice_ready),
+        returns_enabled: Boolean(form.returns_enabled),
+        return_window_days: Math.max(0, Math.min(90, Number(form.return_window_days) || 0)),
+        refund_processing_days: Math.max(1, Math.min(30, Number(form.refund_processing_days) || 5)),
+        return_policy_summary: form.return_policy_summary.trim() || null,
         updated_by: user?.id || null,
       };
 
@@ -665,6 +680,48 @@ export function WebsiteSettingsPage() {
                 disabled={!canWrite}
                 checked={form.notify_invoice_ready}
                 onChange={(e) => setForm({ ...form, notify_invoice_ready: e.target.checked })}
+              />
+            </div>
+          </Card>
+
+          <Card title="Return & Refund Policy Configuration">
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Input
+                  id="ws-ret-days"
+                  type="number"
+                  min="0"
+                  max="90"
+                  label="Default Return Window (Days After Delivery)"
+                  disabled={!canWrite}
+                  value={form.return_window_days}
+                  onChange={(e) => setForm({ ...form, return_window_days: e.target.value })}
+                />
+                <Input
+                  id="ws-ref-days"
+                  type="number"
+                  min="1"
+                  max="30"
+                  label="Refund Processing Timeline (Business Days)"
+                  disabled={!canWrite}
+                  value={form.refund_processing_days}
+                  onChange={(e) => setForm({ ...form, refund_processing_days: e.target.value })}
+                />
+              </div>
+              <Textarea
+                id="ws-ret-summary"
+                label="Storefront Return Policy Summary"
+                rows={2}
+                disabled={!canWrite}
+                value={form.return_policy_summary}
+                onChange={(e) => setForm({ ...form, return_policy_summary: e.target.value })}
+              />
+              <Checkbox
+                id="ws-ret-enabled"
+                label="Enable Customer Self-Serve Return Requests on Delivered Orders"
+                disabled={!canWrite}
+                checked={form.returns_enabled}
+                onChange={(e) => setForm({ ...form, returns_enabled: e.target.checked })}
               />
             </div>
           </Card>
