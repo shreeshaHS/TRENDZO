@@ -69,12 +69,12 @@ export async function createShipmentRecord({
   orderId,
   assignedStaffId = null,
   trackingCode = '',
-  carrierName = 'Trenzo Fleet',
+  carrierName = 'Trendzo Fleet',
   createdBy = null,
 }) {
   if (!supabase) throw new Error('Supabase is not configured.');
   const cleanTrack = (trackingCode || generateTrackingCode()).trim().toUpperCase();
-  const cleanCarrier = carrierName?.trim() || 'Trenzo Fleet';
+  const cleanCarrier = carrierName?.trim() || 'Trendzo Fleet';
   const cleanStaff = assignedStaffId || null;
 
   const { data: rpcData, error: rpcErr } = await supabase.rpc('create_shipment_safe', {

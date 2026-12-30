@@ -25,7 +25,7 @@ export function TrenzoLogo({ compact = false, subtitle = 'Admin Console' }) {
       {!compact && (
         <div className="flex flex-col leading-none">
           <span className="font-display text-base font-extrabold tracking-[0.16em] text-textPrimary">
-            TRENZO
+            TRENDZO
           </span>
           {subtitle && (
             <span className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-accent">

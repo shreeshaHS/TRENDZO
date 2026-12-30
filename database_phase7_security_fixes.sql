@@ -33,8 +33,16 @@ DROP POLICY IF EXISTS website_settings_public_select ON public.website_settings;
 DROP POLICY IF EXISTS coupons_public_select ON public.coupons;
 
 ALTER TABLE public.website_settings
+  ALTER COLUMN site_name SET DEFAULT 'Trendzo',
+  ALTER COLUMN smtp_sender_name SET DEFAULT 'TRENDZO',
   ADD COLUMN IF NOT EXISTS credit_note_prefix text NOT NULL DEFAULT 'TRZ-CN',
   ADD COLUMN IF NOT EXISTS credit_note_next_seq integer NOT NULL DEFAULT 1;
+
+UPDATE public.website_settings
+SET
+  site_name = CASE WHEN site_name IN ('Trenzo', 'TRENZO') THEN 'Trendzo' ELSE site_name END,
+  smtp_sender_name = CASE WHEN smtp_sender_name IN ('Trenzo', 'TRENZO') THEN 'TRENDZO' ELSE smtp_sender_name END
+WHERE setting_key = 'global';
 
 CREATE OR REPLACE VIEW public.storefront_settings
 WITH (security_invoker = false) AS

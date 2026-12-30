@@ -44,7 +44,7 @@ export function StoreLayout() {
   useEffect(() => {
     setMobileOpen(false);
     setSearchFocused(false);
-    document.title = 'TRENZO — Everything You Need, All in One Place.';
+    document.title = 'TRENDZO — Everything You Need, All in One Place.';
   }, [location.pathname, location.search]);
 
   useEffect(() => {
@@ -133,7 +133,7 @@ export function StoreLayout() {
             >
               <Menu className="h-5 w-5" />
             </button>
-            <Link to="/" aria-label="Trenzo Home">
+            <Link to="/" aria-label="Trendzo Home">
               <TrenzoLogo subtitle="Marketplace" />
             </Link>
           </div>
@@ -555,7 +555,7 @@ export function StoreLayout() {
           </div>
         </div>
         <div className="border-t border-border px-4 py-4 text-center text-xs text-textMuted">
-          © {new Date().getFullYear()} {settings?.site_name || 'Trenzo'}. All rights reserved.
+          © {new Date().getFullYear()} {settings?.site_name || 'Trendzo'}. All rights reserved.
         </div>
       </footer>
     </div>

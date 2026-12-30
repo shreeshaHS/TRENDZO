@@ -67,7 +67,7 @@ export function ProtectedRoute({ children, requiredPermission = null, requireSup
           <h1 className="mt-4 text-lg font-bold text-textPrimary">Admin Access Denied</h1>
           <p className="mt-2 text-sm text-textSecondary">
             {authError ||
-              `Your account (${user.email}) has role "${roleCode || 'none'}", which is not authorized for the Trenzo Admin Panel.`}
+              `Your account (${user.email}) has role "${roleCode || 'none'}", which is not authorized for the Trendzo Admin Panel.`}
           </p>
           <p className="mt-2 text-xs text-textMuted">
             Admin privileges can only be assigned by a Super Admin or via initial Supabase setup.

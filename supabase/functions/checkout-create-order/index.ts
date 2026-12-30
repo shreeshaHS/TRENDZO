@@ -65,7 +65,7 @@ Deno.serve(async (req) => {
         await dispatchOrderEmailNotification(serviceClient, {
           event: 'payment_failed',
           recipientEmail: user.email,
-          subject: `TRENZO Payment Incomplete — Order ${ord.order_number}`,
+          subject: `TRENDZO Payment Incomplete — Order ${ord.order_number}`,
           textBody: `Your payment for order ${ord.order_number} could not be completed (${reason}). You can safely retry payment from My Orders.`,
           orderId: ord.id,
           orderNumber: ord.order_number,
@@ -134,8 +134,8 @@ Deno.serve(async (req) => {
         await dispatchOrderEmailNotification(serviceClient, {
           event: 'order_confirmation',
           recipientEmail: user.email,
-          subject: `TRENZO Order Confirmed (COD) — ${order.order_number}`,
-          textBody: `Thank you for shopping with TRENZO! Your Cash on Delivery order ${order.order_number} for INR ${Number(order.grand_total).toFixed(2)} has been placed.`,
+          subject: `TRENDZO Order Confirmed (COD) — ${order.order_number}`,
+          textBody: `Thank you for shopping with TRENDZO! Your Cash on Delivery order ${order.order_number} for INR ${Number(order.grand_total).toFixed(2)} has been placed.`,
           orderId: order.id,
           orderNumber: order.order_number,
         });
@@ -185,7 +185,7 @@ Deno.serve(async (req) => {
         const closeByUnix = Math.floor(Date.now() / 1000) + 15 * 60;
         const qr = await createRazorpayQrCode({
           amountPaise,
-          name: `TRENZO ${order.order_number}`,
+          name: `TRENDZO ${order.order_number}`,
           description: `Order ${order.order_number}`,
           closeByUnix,
           notes: {

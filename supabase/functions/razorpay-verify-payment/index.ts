@@ -136,7 +136,7 @@ Deno.serve(async (req) => {
         await dispatchOrderEmailNotification(serviceClient, {
           event: 'payment_confirmation',
           recipientEmail: user.email,
-          subject: `TRENZO Payment & Order Confirmed — ${order.order_number}`,
+          subject: `TRENDZO Payment & Order Confirmed — ${order.order_number}`,
           textBody: `Your UPI QR payment (${settledQrPay.id}) of INR ${Number(order.grand_total).toFixed(2)} for order ${order.order_number} is verified.${
             invoice?.invoice_number ? ` Invoice ${invoice.invoice_number} is ready in My Orders.` : ''
           }`,
@@ -259,7 +259,7 @@ Deno.serve(async (req) => {
       await dispatchOrderEmailNotification(serviceClient, {
         event: 'payment_confirmation',
         recipientEmail: user.email,
-        subject: `TRENZO Payment & Order Confirmed — ${order.order_number}`,
+        subject: `TRENDZO Payment & Order Confirmed — ${order.order_number}`,
         textBody: `Your payment (${razorpayPaymentId}) of INR ${Number(order.grand_total).toFixed(2)} for order ${order.order_number} is verified.${
           invoice?.invoice_number ? ` Invoice ${invoice.invoice_number} is ready in My Orders.` : ''
         }`,

@@ -81,7 +81,7 @@ function SectionBlock({ title, children }) {
 
 export function ReturnPolicyPage() {
   const { settings } = useStorePolicySettings();
-  const siteName = settings?.site_name || 'TRENZO';
+  const siteName = settings?.site_name || 'TRENDZO';
   const returnDays = Number(settings?.return_window_days ?? 7);
   const refundDays = Number(settings?.refund_processing_days ?? 5);
   const returnsEnabled = settings?.returns_enabled !== false;
@@ -159,7 +159,7 @@ export function ReturnPolicyPage() {
 
 export function ShippingPolicyPage() {
   const { settings } = useStorePolicySettings();
-  const siteName = settings?.site_name || 'TRENZO';
+  const siteName = settings?.site_name || 'TRENDZO';
 
   return (
     <PolicyShell
@@ -198,7 +198,7 @@ export function ShippingPolicyPage() {
 
 export function PrivacyPolicyPage() {
   const { settings } = useStorePolicySettings();
-  const siteName = settings?.site_name || 'TRENZO';
+  const siteName = settings?.site_name || 'TRENDZO';
   const legalName = settings?.platform_legal_name || siteName;
 
   return (
@@ -241,7 +241,7 @@ export function PrivacyPolicyPage() {
 
 export function TermsPage() {
   const { settings } = useStorePolicySettings();
-  const siteName = settings?.site_name || 'TRENZO';
+  const siteName = settings?.site_name || 'TRENDZO';
   const legalName = settings?.platform_legal_name || siteName;
 
   return (
@@ -281,7 +281,7 @@ export function TermsPage() {
 
 export function ContactPage() {
   const { settings } = useStorePolicySettings();
-  const siteName = settings?.site_name || 'TRENZO';
+  const siteName = settings?.site_name || 'TRENDZO';
 
   return (
     <PolicyShell

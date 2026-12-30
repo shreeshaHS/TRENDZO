@@ -38,7 +38,7 @@ export function OrderShipmentsCard({ order, onShipmentChanged }) {
   const [createForm, setCreateForm] = useState({
     assigned_delivery_staff_id: '',
     tracking_code: '',
-    carrier_name: 'Trenzo Fleet',
+    carrier_name: 'Trendzo Fleet',
   });
 
   const [editTarget, setEditTarget] = useState(null);
@@ -152,7 +152,7 @@ export function OrderShipmentsCard({ order, onShipmentChanged }) {
               setCreateForm({
                 assigned_delivery_staff_id: '',
                 tracking_code: generateTrackingCode(),
-                carrier_name: 'Trenzo Fleet',
+                carrier_name: 'Trendzo Fleet',
               });
               setCreateOpen(true);
             }}

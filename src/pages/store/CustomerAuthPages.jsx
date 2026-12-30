@@ -143,13 +143,13 @@ export function CustomerLoginPage() {
         </form>
 
         <p className="mt-5 text-center text-xs text-textSecondary">
-          New to Trenzo?{' '}
+          New to Trendzo?{' '}
           <Link to="/register" className="font-semibold text-accent hover:underline">
             Create an account
           </Link>
         </p>
         <p className="mt-2 text-center text-xs text-textMuted">
-          Trenzo employee?{' '}
+          Trendzo employee?{' '}
           <Link to="/staff/login" className="font-semibold text-textPrimary hover:text-accent hover:underline">
             Sign in at Staff Portal →
           </Link>

@@ -9,7 +9,6 @@ import { TemporaryPasswordChangeForm } from '../components/auth/TemporaryPasswor
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/FormFields';
 import { TrenzoLogo } from '../components/ui/TrenzoLogo';
-import goldLogo from '../assets/trenzo-gold-logo.png';
 
 export function LoginPage() {
   const { user, isAuthorizedAdmin, mustChangePassword, loading, signIn } = useAuth();
@@ -69,9 +68,6 @@ export function LoginPage() {
       <div className="w-full max-w-md rounded-2xl border border-border bg-surface1 p-6 shadow-2xl sm:p-8">
         <div className="flex items-center justify-between">
           <TrenzoLogo />
-          <div className="rounded-lg bg-white px-2 py-1 shadow-sm">
-            <img src={goldLogo} alt="Trenzo" className="h-6 w-auto object-contain" />
-          </div>
         </div>
 
         <div className="mt-6">
@@ -87,7 +83,7 @@ export function LoginPage() {
               ? 'Your temporary password is verified. Choose and save a permanent password to continue.'
               : forgotMode
               ? 'Enter your authorized admin email address to receive a password reset link.'
-              : 'Restricted to authorized Trenzo Super Admin and Admin accounts.'}
+              : 'Restricted to authorized Trendzo Super Admin and Admin accounts.'}
           </p>
         </div>
 
@@ -117,7 +113,7 @@ export function LoginPage() {
               initialEmail={email}
               emailInputId="admin-forgot-email"
               emailLabel="Admin Email"
-              emailPlaceholder="admin@trenzo.example"
+              emailPlaceholder="admin@trendzo.example"
               nextPath="/admin/login"
               onBack={() => setForgotMode(false)}
               backLabel="Back to Admin Sign In"
@@ -142,7 +138,7 @@ export function LoginPage() {
                 label="Admin Email"
                 autoComplete="email"
                 required
-                placeholder="admin@trenzo.example"
+                placeholder="admin@trendzo.example"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 disabled={!env.isConfigured || submitting}

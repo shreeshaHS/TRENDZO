@@ -21,7 +21,7 @@ export function ShipmentTrackingView({ shipment, events = [], compact = false })
         <div className="flex items-center gap-2">
           <Truck className="h-4 w-4 text-accent" />
           <span className="font-mono text-xs font-bold text-accent">{shipment.tracking_code}</span>
-          <span className="text-xs text-textMuted">· {shipment.carrier_name || 'Trenzo Fleet'}</span>
+          <span className="text-xs text-textMuted">· {shipment.carrier_name || 'Trendzo Fleet'}</span>
         </div>
         <Badge tone={statusToTone(status)}>{formatShipmentStatus(status)}</Badge>
       </div>

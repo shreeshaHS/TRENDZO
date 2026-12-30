@@ -759,7 +759,7 @@ export function ProductFormPage() {
             <div className="mt-4 flex flex-wrap items-end gap-6">
               <Checkbox
                 id="prod-platform-owned"
-                label="Platform-owned inventory (Trenzo direct)"
+                label="Platform-owned inventory (Trendzo direct)"
                 checked={form.is_platform_owned}
                 onChange={(e) => setForm({ ...form, is_platform_owned: e.target.checked })}
               />

@@ -82,7 +82,7 @@ export function StaffLoginPage() {
               ? 'Your temporary password is verified. Set and save your new password to continue.'
               : forgotMode
               ? 'Enter your staff email address to receive a secure password reset link.'
-              : 'Authorized Trenzo employees only (Operations, Inventory, Orders, Support & Delivery).'}
+              : 'Authorized Trendzo employees only (Operations, Inventory, Orders, Support & Delivery).'}
           </p>
         </div>
 
@@ -99,7 +99,7 @@ export function StaffLoginPage() {
               initialEmail={email}
               emailInputId="staff-forgot-email"
               emailLabel="Staff Email"
-              emailPlaceholder="staff@trenzo.example"
+              emailPlaceholder="staff@trendzo.example"
               nextPath="/staff/login"
               onBack={() => setForgotMode(false)}
               backLabel="Back to Staff Sign In"
@@ -124,7 +124,7 @@ export function StaffLoginPage() {
                 label="Staff Email"
                 autoComplete="email"
                 required
-                placeholder="staff@trenzo.example"
+                placeholder="staff@trendzo.example"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 disabled={!env.isConfigured || submitting}
@@ -162,7 +162,7 @@ export function StaffLoginPage() {
         )}
 
         <div className="mt-6 border-t border-border pt-4 text-[11px] leading-relaxed text-textMuted">
-          Staff accounts and permissions are provisioned centrally by Trenzo Administrators.
+          Staff accounts and permissions are provisioned centrally by Trendzo Administrators.
           Customer accounts cannot access staff operations.
         </div>
       </div>

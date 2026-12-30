@@ -11,7 +11,7 @@ export class ErrorBoundary extends Component {
   }
 
   componentDidCatch(error) {
-    console.error('TRENZO ErrorBoundary caught error:', error);
+    console.error('TRENDZO ErrorBoundary caught error:', error);
   }
 
   render() {

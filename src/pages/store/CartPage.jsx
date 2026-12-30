@@ -75,7 +75,7 @@ export function CartPage() {
           <EmptyState
             icon={ShoppingCart}
             title="Your cart is empty"
-            description="Browse Trenzo products and add items to your cart."
+            description="Browse Trendzo products and add items to your cart."
             action={
               <Link to="/shop">
                 <Button size="sm">Continue Shopping</Button>
@@ -111,7 +111,7 @@ export function CartPage() {
 
                 <div className="min-w-0 flex-1">
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-textMuted">
-                    {item.product?.brands?.name || 'Trenzo'}
+                    {item.product?.brands?.name || 'Trendzo'}
                   </p>
                   <Link
                     to={`/product/${item.product?.slug}`}

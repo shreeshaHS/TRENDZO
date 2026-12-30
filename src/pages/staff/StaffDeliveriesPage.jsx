@@ -62,7 +62,7 @@ export function StaffDeliveriesPage() {
     order_id: '',
     assigned_delivery_staff_id: '',
     tracking_code: '',
-    carrier_name: 'Trenzo Fleet',
+    carrier_name: 'Trendzo Fleet',
   });
   const [saving, setSaving] = useState(false);
 
@@ -195,7 +195,7 @@ export function StaffDeliveriesPage() {
         order_id: '',
         assigned_delivery_staff_id: '',
         tracking_code: '',
-        carrier_name: 'Trenzo Fleet',
+        carrier_name: 'Trendzo Fleet',
       });
       loadData();
     } catch (err) {
@@ -225,7 +225,7 @@ export function StaffDeliveriesPage() {
             )}
           </p>
           <p className="text-[11px] text-textMuted">
-            {r.carrier_name || 'Trenzo Fleet'}
+            {r.carrier_name || 'Trendzo Fleet'}
             {r.grand_total != null ? ` · ${formatINR(r.grand_total)}` : ''}
           </p>
         </div>
@@ -349,7 +349,7 @@ export function StaffDeliveriesPage() {
                   order_id: '',
                   assigned_delivery_staff_id: '',
                   tracking_code: generateTrackingCode(),
-                  carrier_name: 'Trenzo Fleet',
+                  carrier_name: 'Trendzo Fleet',
                 });
                 setCreateOpen(true);
               }}

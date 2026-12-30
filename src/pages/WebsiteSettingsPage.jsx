@@ -40,7 +40,7 @@ export function WebsiteSettingsPage() {
   const [settingId, setSettingId] = useState(null);
 
   const [form, setForm] = useState({
-    site_name: 'Trenzo',
+    site_name: 'Trendzo',
     tagline: 'Everything You Need, All in One Place.',
     default_theme: 'dark',
     default_currency: 'INR',
@@ -76,7 +76,7 @@ export function WebsiteSettingsPage() {
     smtp_provider: 'custom',
     smtp_host: '',
     smtp_port: 587,
-    smtp_sender_name: 'TRENZO',
+    smtp_sender_name: 'TRENDZO',
     smtp_sender_email: '',
     smtp_secret_configured: false,
     notify_order_confirmation: true,
@@ -106,7 +106,7 @@ export function WebsiteSettingsPage() {
         setSettingId(data.id);
         setForm((prev) => ({
           ...prev,
-          site_name: data.site_name || 'Trenzo',
+          site_name: data.site_name || 'Trendzo',
           tagline: data.tagline || '',
           default_theme: data.default_theme || 'dark',
           default_currency: data.default_currency || 'INR',
@@ -147,7 +147,7 @@ export function WebsiteSettingsPage() {
           smtp_provider: data.smtp_provider || 'custom',
           smtp_host: data.smtp_host || '',
           smtp_port: data.smtp_port ?? 587,
-          smtp_sender_name: data.smtp_sender_name || 'TRENZO',
+          smtp_sender_name: data.smtp_sender_name || 'TRENDZO',
           smtp_sender_email: data.smtp_sender_email || '',
           smtp_secret_configured: Boolean(data.smtp_secret_configured),
           notify_order_confirmation: data.notify_order_confirmation !== false,
@@ -241,7 +241,7 @@ export function WebsiteSettingsPage() {
         smtp_provider: form.smtp_provider.trim() || 'custom',
         smtp_host: form.smtp_host.trim() || null,
         smtp_port: Math.max(1, Number(form.smtp_port) || 587),
-        smtp_sender_name: form.smtp_sender_name.trim() || 'TRENZO',
+        smtp_sender_name: form.smtp_sender_name.trim() || 'TRENDZO',
         smtp_sender_email: form.smtp_sender_email.trim() || null,
         notify_order_confirmation: Boolean(form.notify_order_confirmation),
         notify_payment_confirmation: Boolean(form.notify_payment_confirmation),

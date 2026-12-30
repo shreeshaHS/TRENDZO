@@ -84,7 +84,7 @@ const StaffProfilePage = lazyPage(() => import('../pages/staff/StaffProfilePage'
 function RouteFallback() {
   return (
     <div className="flex min-h-[40vh] items-center justify-center p-8 text-xs font-medium text-textMuted">
-      Loading TRENZO...
+      Loading TRENDZO...
     </div>
   );
 }

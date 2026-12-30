@@ -6,7 +6,7 @@ export function getSmtpConfig() {
   const user = (Deno.env.get('SMTP_USER') || '').trim();
   const password = (Deno.env.get('SMTP_PASSWORD') || '').trim();
   const senderEmail = (Deno.env.get('SMTP_SENDER_EMAIL') || user).trim();
-  const senderName = (Deno.env.get('SMTP_SENDER_NAME') || 'TRENZO').trim();
+  const senderName = (Deno.env.get('SMTP_SENDER_NAME') || 'TRENDZO').trim();
   const webhookRelayUrl = (Deno.env.get('EMAIL_WEBHOOK_URL') || '').trim();
 
   return {

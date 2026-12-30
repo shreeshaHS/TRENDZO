@@ -30,7 +30,7 @@ export function AdminLayout() {
 
   useEffect(() => {
     setMobileOpen(false);
-    document.title = 'Trenzo Admin — Marketplace Operations';
+    document.title = 'Trendzo Admin — Marketplace Operations';
   }, [location.pathname]);
 
   useEffect(() => {
@@ -118,7 +118,7 @@ export function AdminLayout() {
         } shrink-0`}
       >
         <div className="flex h-16 items-center justify-between border-b border-border px-4">
-          <Link to="/admin" aria-label="Trenzo Admin Home">
+          <Link to="/admin" aria-label="Trendzo Admin Home">
             <TrenzoLogo compact={collapsed} />
           </Link>
           <button

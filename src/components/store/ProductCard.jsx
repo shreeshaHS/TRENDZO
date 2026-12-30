@@ -77,7 +77,7 @@ export function ProductCard({ product }) {
       <div className="flex flex-1 flex-col p-3.5">
         <div className="flex items-center justify-between gap-2 text-[11px] text-textMuted">
           <span className="truncate font-medium uppercase tracking-wider">
-            {product.brands?.name || product.categories?.name || 'Trenzo'}
+            {product.brands?.name || product.categories?.name || 'Trendzo'}
           </span>
           {product.reviewCount > 0 && (
             <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-textSecondary tabular-nums">

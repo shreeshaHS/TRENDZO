@@ -573,7 +573,7 @@ export function AdminUsersPage() {
               required
               value={createForm.email}
               onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
-              placeholder="staff@trenzo.in"
+              placeholder="staff@trendzo.in"
             />
             <Input
               id="cs-phone"
@@ -733,7 +733,7 @@ export function AdminUsersPage() {
                 </div>
 
                 <p className="text-[11px] leading-relaxed text-textMuted">
-                  When the staff member signs in with this temporary password, TRENZO will verify it
+                  When the staff member signs in with this temporary password, TRENDZO will verify it
                   and require them to choose and save a personal password before accessing any staff tools.
                 </p>
               </div>

@@ -115,7 +115,7 @@ export function HomePage() {
                 />
               ) : (
                 <div className="flex h-64 items-center justify-center rounded-xl border border-border bg-surface2 text-sm text-textMuted sm:h-80">
-                  Trenzo Curated Showcase
+                  Trendzo Curated Showcase
                 </div>
               )}
             </div>
@@ -330,7 +330,7 @@ export function HomePage() {
             <h2 id="new-heading" className="font-display text-xl font-bold text-textPrimary sm:text-2xl">
               New Arrivals
             </h2>
-            <p className="mt-0.5 text-xs text-textMuted">Latest products added to Trenzo</p>
+            <p className="mt-0.5 text-xs text-textMuted">Latest products added to Trendzo</p>
           </div>
           <Link to="/shop?sort=newest" className="text-xs font-semibold text-accent hover:underline">
             Explore all →

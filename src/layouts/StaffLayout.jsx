@@ -18,7 +18,7 @@ export function StaffLayout() {
 
   useEffect(() => {
     setMobileOpen(false);
-    document.title = 'Trenzo Staff — Fulfillment & Support';
+    document.title = 'Trendzo Staff — Fulfillment & Support';
   }, [location.pathname]);
 
   useEffect(() => {
@@ -92,7 +92,7 @@ export function StaffLayout() {
         } shrink-0`}
       >
         <div className="flex h-16 items-center justify-between border-b border-border px-4">
-          <Link to="/staff" aria-label="Trenzo Staff Home">
+          <Link to="/staff" aria-label="Trendzo Staff Home">
             <TrenzoLogo compact={collapsed} subtitle="Staff Operations" />
           </Link>
           <button

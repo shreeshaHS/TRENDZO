@@ -410,13 +410,13 @@ export function CheckoutPage() {
     try {
       const res = await executeRazorpayCheckout({
         createOrderPayload: payload,
-        siteName: platformSettings?.site_name || 'TRENZO',
+        siteName: platformSettings?.site_name || 'TRENDZO',
         onVerifying: (ord) =>
           setPaymentState({
             phase: 'verifying',
             order: ord,
             qrCode: null,
-            message: 'Verifying payment securely with TRENZO backend...',
+            message: 'Verifying payment securely with TRENDZO backend...',
           }),
         onVerified: async (verifyRes) => {
           await refreshCart();

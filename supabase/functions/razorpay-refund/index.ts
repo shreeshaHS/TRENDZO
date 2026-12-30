@@ -138,7 +138,7 @@ Deno.serve(async (req) => {
         await dispatchOrderEmailNotification(serviceClient, {
           event: 'refund_status',
           recipientEmail: cust.email,
-          subject: `TRENZO Refund Update — Order ${orderNumber}`,
+          subject: `TRENDZO Refund Update — Order ${orderNumber}`,
           textBody: `A refund of INR ${requested.toFixed(2)} (${rzpRefund.id}) for order ${orderNumber} is currently "${mappedStatus}".`,
           orderId: payment.order_id,
           orderNumber,

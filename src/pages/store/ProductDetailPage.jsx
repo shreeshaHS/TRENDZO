@@ -75,7 +75,7 @@ export function ProductDetailPage() {
       setProduct(data);
       setStoreSettings(ws);
       if (data) {
-        document.title = `${data.title} — TRENZO`;
+        document.title = `${data.title} — TRENDZO`;
         const defVar = data.defaultVariant;
         setSelectedVariantId(defVar?.id || null);
         const variantImg = defVar

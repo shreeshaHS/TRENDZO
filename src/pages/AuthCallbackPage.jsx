@@ -50,7 +50,7 @@ export function AuthCallbackPage() {
       if (event === 'PASSWORD_RECOVERY') {
         setCallbackKind('recovery');
         setStatus('recovery');
-        setMessage('Set a new password for your TRENZO account.');
+        setMessage('Set a new password for your TRENDZO account.');
       }
     });
 
@@ -113,7 +113,7 @@ export function AuthCallbackPage() {
           }
           setCallbackKind('recovery');
           setStatus('recovery');
-          setMessage('Set a new password for your TRENZO account.');
+          setMessage('Set a new password for your TRENDZO account.');
         } else {
           setCallbackKind('verification');
           setStatus('verified');
@@ -204,7 +204,7 @@ export function AuthCallbackPage() {
             <p className="mt-1 text-xs text-textSecondary">{message}</p>
             <div className="mt-6 flex w-full flex-col gap-2">
               <Button className="w-full" onClick={() => navigate(destinationPath, { replace: true })}>
-                Continue to TRENZO →
+                Continue to TRENDZO →
               </Button>
             </div>
           </div>

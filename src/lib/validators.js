@@ -178,11 +178,11 @@ export function buildStaffCredentialsInvite({
   loginUrl,
 }) {
   const greetingName = fullName?.trim() || 'Team Member';
-  const subject = 'Your TRENZO Staff Account & Temporary Password';
+  const subject = 'Your TRENDZO Staff Account & Temporary Password';
   const body = [
     `Hello ${greetingName},`,
     '',
-    `Your TRENZO staff account (${roleName || 'Staff'}) has been created.`,
+    `Your TRENDZO staff account (${roleName || 'Staff'}) has been created.`,
     '',
     `Portal Login URL: ${loginUrl}`,
     `Email: ${email}`,
@@ -194,7 +194,7 @@ export function buildStaffCredentialsInvite({
     '3. You will be prompted to set and save your own personal password immediately after verifying the temporary password.',
     '',
     'Regards,',
-    'TRENZO Administration',
+    'TRENDZO Administration',
   ].join('\n');
 
   const mailtoUrl = `mailto:${encodeURIComponent(String(email || '').trim())}?subject=${encodeURIComponent(

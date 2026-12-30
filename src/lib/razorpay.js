@@ -108,7 +108,7 @@ export function fetchGatewayHealth() {
  */
 export async function executeRazorpayCheckout({
   createOrderPayload,
-  siteName = 'TRENZO',
+  siteName = 'TRENDZO',
   onVerifying,
   onVerified,
   onFailed,

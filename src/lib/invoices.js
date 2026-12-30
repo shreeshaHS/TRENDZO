@@ -52,7 +52,7 @@ export function buildInvoicePdfDocument(invoice, orderNumberOverride = '') {
   // Header
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(18);
-  doc.text(biz.legal_name || biz.site_name || 'TRENZO', margin, y);
+  doc.text(biz.legal_name || biz.site_name || 'TRENDZO', margin, y);
 
   doc.setFontSize(14);
   doc.text('TAX INVOICE', pageWidth - margin, y, { align: 'right' });
@@ -223,6 +223,6 @@ export function buildInvoicePdfDocument(invoice, orderNumberOverride = '') {
 
 export function downloadInvoicePdf(invoice, orderNumberOverride = '') {
   const doc = buildInvoicePdfDocument(invoice, orderNumberOverride);
-  const safeName = String(invoice.invoice_number || 'trenzo-invoice').replace(/[^A-Za-z0-9_-]+/g, '-');
+  const safeName = String(invoice.invoice_number || 'trendzo-invoice').replace(/[^A-Za-z0-9_-]+/g, '-');
   doc.save(`${safeName}.pdf`);
 }
