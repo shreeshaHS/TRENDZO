@@ -145,6 +145,16 @@ export async function cancelReturnRequest(requestId) {
   return data;
 }
 
+export async function cancelCustomerOrder(orderId, reason = '') {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('cancel_customer_order', {
+    p_order_id: orderId,
+    p_reason: reason?.trim() || null,
+  });
+  if (error) throw error;
+  return data;
+}
+
 export async function processReturnRequest({ requestId, newStatus, resolutionNote, refundId = null }) {
   if (!supabase) throw new Error('Supabase is not configured.');
   const { data, error } = await supabase.rpc('process_return_request', {

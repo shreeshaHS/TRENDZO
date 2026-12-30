@@ -2,7 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 
 export function getSmtpConfig() {
   const host = (Deno.env.get('SMTP_HOST') || '').trim();
-  const port = Number(Deno.env.get('SMTP_PORT') || 587);
+  const port = Number(Deno.env.get('SMTP_PORT') || 465);
   const user = (Deno.env.get('SMTP_USER') || '').trim();
   const password = (Deno.env.get('SMTP_PASSWORD') || '').trim();
   const senderEmail = (Deno.env.get('SMTP_SENDER_EMAIL') || user).trim();
@@ -75,7 +75,13 @@ export async function dispatchOrderEmailNotification(
       return { sent: res.ok };
     }
 
-    // Standard SMTP relay fallback if nodemailer-compatible Deno module is used
+    if (smtp.port === 25 || smtp.port === 587) {
+      console.warn(
+        `SMTP port ${smtp.port} is typically blocked by Supabase Edge Functions; configure EMAIL_WEBHOOK_URL or SMTP_PORT=465.`
+      );
+    }
+
+    // Standard SMTP relay fallback over implicit TLS (port 465 recommended on Edge Functions)
     const { SMTPClient } = await import('https://deno.land/x/denomailer@1.6.0/mod.ts');
     const client = new SMTPClient({
       connection: {

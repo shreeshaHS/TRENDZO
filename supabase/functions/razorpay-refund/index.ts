@@ -19,9 +19,26 @@ Deno.serve(async (req) => {
     const paymentId = String(body.paymentId || '');
     const amountNum = Number(body.amount);
     const reason = String(body.reason || '').trim();
+    const idempotencyKey = String(body.idempotencyKey || req.headers.get('x-idempotency-key') || '').trim() || null;
 
     if (!paymentId || !Number.isFinite(amountNum) || amountNum <= 0 || !reason) {
       return jsonResponse(req, { error: 'paymentId, positive amount, and reason are required.' }, 400);
+    }
+
+    if (idempotencyKey) {
+      const { data: existingIdempotentRefund } = await serviceClient
+        .from('refunds')
+        .select('*')
+        .eq('payment_id', paymentId)
+        .eq('idempotency_key', idempotencyKey)
+        .maybeSingle();
+      if (existingIdempotentRefund) {
+        return jsonResponse(req, {
+          refund: existingIdempotentRefund,
+          providerStatus: existingIdempotentRefund.status,
+          idempotent: true,
+        });
+      }
     }
 
     const { data: payment, error: payErr } = await serviceClient
@@ -85,7 +102,11 @@ Deno.serve(async (req) => {
       p_refund_status: mappedStatus,
       p_reason: reason,
       p_actor_id: user.id,
-      p_provider_ref: { status: rzpRefund.status, razorpay_refund_id: rzpRefund.id },
+      p_provider_ref: {
+        status: rzpRefund.status,
+        razorpay_refund_id: rzpRefund.id,
+        idempotency_key: idempotencyKey,
+      },
     });
 
     if (txErr) throw txErr;

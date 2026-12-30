@@ -59,7 +59,7 @@ export function computeProductSummary(product) {
     activeVariants,
     defaultVariant,
     totalAvailableStock,
-    inStock: activeVariants.length === 0 ? true : totalAvailableStock > 0,
+    inStock: activeVariants.length > 0 && totalAvailableStock > 0,
     reviewCount,
     averageRating,
   };
@@ -68,7 +68,7 @@ export function computeProductSummary(product) {
 export async function fetchStorefrontSettings() {
   if (!supabase) return null;
   const { data } = await supabase
-    .from('website_settings')
+    .from('storefront_settings')
     .select('*')
     .eq('setting_key', 'global')
     .maybeSingle();
@@ -424,14 +424,8 @@ export function computeDeliveryEstimate({
 }
 
 export async function fetchActivePublicCoupons() {
-  if (!supabase) return [];
-  const { data, error } = await supabase
-    .from('coupons')
-    .select('id, code, description, discount_type, discount_value, max_discount_amount, min_order_amount, valid_until')
-    .eq('is_active', true)
-    .order('created_at', { ascending: false });
-  if (error) return [];
-  return data || [];
+  // Public coupon table enumeration removed for security; customers apply known codes via validate_coupon_for_customer RPC.
+  return [];
 }
 
 function normalizeSpecRows(raw) {

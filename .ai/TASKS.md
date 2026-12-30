@@ -1,6 +1,6 @@
 # TASKS.md
 
-> **Last Updated:** 2026-12-07
+> **Last Updated:** 2026-12-30
 
 ---
 
@@ -17,8 +17,10 @@
 | --- | --- | --- | --- | --- |
 | P5-S1 | Project audit + live Supabase DB inspection | AI | Done | Confirmed Phases 1–4 live; `payments`/`invoices` missing |
 | P5-S2 | Prepare `database_phase5_payments_gst_invoices.sql` | AI | Done | Additive financial tables, GST engine RPCs, invoice snapshots, RLS |
-| P5-S2b | Execute `database_phase5_payments_gst_invoices.sql` in Supabase SQL Editor | Owner | Pending | Required before live Edge Function checkout/verify calls |
-| P5-S3 | Build Edge Functions (`checkout-create-order`, `razorpay-verify-payment`, `razorpay-webhook`, `razorpay-refund`, `payment-reconcile`) | AI | Done | Deploy via Supabase CLI + configure secrets |
+| P5-S2b | Execute `database_phase5_payments_gst_invoices.sql` in Supabase SQL Editor | Owner | Done | Executed on live project prior to Free Tier pause |
+| P5-S3 | Build Edge Functions (`checkout-create-order`, `razorpay-verify-payment`, `razorpay-webhook`, `razorpay-refund`, `payment-reconcile`) | AI | Done | Deployed & hardened in Phase 7; redeploy after unpause |
 | P5-S4 | Fix `VITE_APP_URL` (`env.js`), build GST engine (`gst.js`), PDF generator (`invoices.js`), Razorpay helper (`razorpay.js`) | AI | Done | Unit tested with Vitest |
 | P5-S5 | Extend Customer Checkout, OrderSuccess, CustomerOrders & Admin Payments/Invoices/Settings + Staff views | AI | Done | ESLint, Vitest, Vite build & secret scan |
-| P5-S6 | Deploy Edge Functions, configure Razorpay Test keys & webhook, run live E2E test transactions | Owner + AI | Pending | Requires owner Razorpay Test credentials & Supabase CLI deploy |
+| P5-S6 | Unpause Supabase, run `database_phase6_return_policy.sql` & `database_phase7_security_fixes.sql`, redeploy Edge Functions, configure `EMAIL_WEBHOOK_URL` & GSTIN | Owner + AI | Pending | Requires unpausing `jaeqgzfbiazpcsmrvvra` in Supabase Dashboard |
+| P6-R1 | Legal policy pages, return eligibility rules, `ReturnsPage`, `database_phase6_return_policy.sql` | AI | Done | Pending DB migration execution |
+| P7-S1 | Fix audit findings (reviews/settings/coupons RLS, variant stock, expiry TTL, COD/shipment guards, webhook 500, GST credit notes, cancel order, Cart GST fix, lazy routes, compressed logo, CI) | AI | Done | Verified locally via lint, Vitest, Vite build & npm audit |

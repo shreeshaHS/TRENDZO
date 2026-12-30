@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, CreditCard, FileDown, Package, RefreshCw, RotateCcw } from 'lucide-react';
+import { ArrowLeft, CreditCard, FileDown, Package, RefreshCw, RotateCcw, XCircle } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
 import { formatDateTime, formatINR } from '../../lib/formatters';
@@ -8,6 +8,7 @@ import { fetchOrderShipments } from '../../lib/delivery';
 import { downloadInvoicePdf, fetchOrderInvoice } from '../../lib/invoices';
 import { executeRazorpayCheckout } from '../../lib/razorpay';
 import {
+  cancelCustomerOrder,
   cancelReturnRequest,
   evaluateOrderReturnEligibility,
   fetchOrderReturnRequests,
@@ -144,6 +145,9 @@ function CustomerOrderDetailView({ orderId, userId }) {
   const [returnNote, setReturnNote] = useState('');
   const [submittingReturn, setSubmittingReturn] = useState(false);
   const [cancellingReturnId, setCancellingReturnId] = useState(null);
+  const [cancelOrderOpen, setCancelOrderOpen] = useState(false);
+  const [cancelOrderReason, setCancelOrderReason] = useState('');
+  const [cancellingOrder, setCancellingOrder] = useState(false);
   const [error, setError] = useState(null);
 
   const loadOrder = useCallback(async () => {
@@ -269,6 +273,23 @@ function CustomerOrderDetailView({ orderId, userId }) {
     }
   };
 
+  const handleCancelOrder = async (e) => {
+    e.preventDefault();
+    if (!order) return;
+    setCancellingOrder(true);
+    try {
+      await cancelCustomerOrder(order.id, cancelOrderReason);
+      toast.success('Order cancelled', `Order ${order.order_number} has been cancelled.`);
+      setCancelOrderOpen(false);
+      setCancelOrderReason('');
+      await loadOrder();
+    } catch (err) {
+      toast.error('Unable to cancel order', getErrorMessage(err));
+    } finally {
+      setCancellingOrder(false);
+    }
+  };
+
   useEffect(() => {
     loadOrder();
   }, [loadOrder]);
@@ -293,6 +314,11 @@ function CustomerOrderDetailView({ orderId, userId }) {
   }
 
   const addr = order.shipping_address_snapshot || {};
+  const canCustomerCancelOrder =
+    ['pending', 'confirmed', 'processing'].includes(order.status) &&
+    !shipments.some((s) =>
+      ['dispatched', 'in_transit', 'out_for_delivery', 'delivered'].includes(s.status)
+    );
   const returnEligibility = evaluateOrderReturnEligibility({
     order,
     shipments,
@@ -475,6 +501,19 @@ function CustomerOrderDetailView({ orderId, userId }) {
                   </Button>
                 )}
 
+              {canCustomerCancelOrder && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="w-full text-danger hover:bg-danger/10"
+                  onClick={() => setCancelOrderOpen(true)}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <XCircle className="h-3.5 w-3.5" /> Cancel Order
+                  </span>
+                </Button>
+              )}
+
               {invoice ? (
                 <Button
                   size="sm"
@@ -625,6 +664,39 @@ function CustomerOrderDetailView({ orderId, userId }) {
             Refundable order amount: <strong className="text-textPrimary">{formatINR(order.grand_total)}</strong>.
             Items must be unused and in original packaging.
           </p>
+        </form>
+      </Modal>
+
+      <Modal
+        open={cancelOrderOpen}
+        onClose={() => setCancelOrderOpen(false)}
+        title={`Cancel Order · ${order.order_number}`}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setCancelOrderOpen(false)}>
+              Keep Order
+            </Button>
+            <Button type="submit" form="customer-cancel-order-form" loading={cancellingOrder}>
+              Confirm Cancellation
+            </Button>
+          </>
+        }
+      >
+        <form id="customer-cancel-order-form" onSubmit={handleCancelOrder} className="space-y-4">
+          <p className="text-xs text-textSecondary">
+            Are you sure you want to cancel order <strong className="text-textPrimary">{order.order_number}</strong>?
+            {order.payment_status === 'paid'
+              ? ' Because payment is already confirmed, our team will process your refund after cancellation.'
+              : ' Any reserved stock or applied coupon will be released immediately.'}
+          </p>
+          <Textarea
+            id="cancel-order-reason"
+            label="Reason for cancellation (optional)"
+            rows={3}
+            placeholder="Ordered by mistake, changed address, etc."
+            value={cancelOrderReason}
+            onChange={(e) => setCancelOrderReason(e.target.value)}
+          />
         </form>
       </Modal>
     </div>

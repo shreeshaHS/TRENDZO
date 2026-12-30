@@ -13,9 +13,63 @@ export function fromPaise(paise) {
   return Number((Number(paise || 0) / 100).toFixed(2));
 }
 
+const STATE_ALIAS_MAP = {
+  an: 'andaman and nicobar islands',
+  ap: 'andhra pradesh',
+  ar: 'arunachal pradesh',
+  as: 'assam',
+  br: 'bihar',
+  ch: 'chandigarh',
+  cg: 'chhattisgarh',
+  ct: 'chhattisgarh',
+  dl: 'delhi',
+  'nct of delhi': 'delhi',
+  'new delhi': 'delhi',
+  ga: 'goa',
+  gj: 'gujarat',
+  hr: 'haryana',
+  hp: 'himachal pradesh',
+  jk: 'jammu and kashmir',
+  jh: 'jharkhand',
+  ka: 'karnataka',
+  kl: 'kerala',
+  la: 'ladakh',
+  mp: 'madhya pradesh',
+  mh: 'maharashtra',
+  mn: 'manipur',
+  ml: 'meghalaya',
+  mz: 'mizoram',
+  nl: 'nagaland',
+  od: 'odisha',
+  or: 'odisha',
+  orissa: 'odisha',
+  py: 'puducherry',
+  pondicherry: 'puducherry',
+  pb: 'punjab',
+  rj: 'rajasthan',
+  sk: 'sikkim',
+  tn: 'tamil nadu',
+  ts: 'telangana',
+  tg: 'telangana',
+  tr: 'tripura',
+  up: 'uttar pradesh',
+  uk: 'uttarakhand',
+  ut: 'uttarakhand',
+  wb: 'west bengal',
+};
+
+export function normalizeIndianState(state) {
+  const cleaned = String(state || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+  return STATE_ALIAS_MAP[cleaned] || cleaned;
+}
+
 export function isIntraStateSupply(businessState, customerState) {
-  const b = String(businessState || '').trim().toLowerCase();
-  const c = String(customerState || '').trim().toLowerCase();
+  const b = normalizeIndianState(businessState);
+  const c = normalizeIndianState(customerState);
   return Boolean(b && c && b === c);
 }
 

@@ -30,6 +30,7 @@ export function AdminLayout() {
 
   useEffect(() => {
     setMobileOpen(false);
+    document.title = 'Trenzo Admin — Marketplace Operations';
   }, [location.pathname]);
 
   useEffect(() => {

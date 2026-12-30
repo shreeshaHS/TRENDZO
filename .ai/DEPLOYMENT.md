@@ -1,6 +1,6 @@
 # DEPLOYMENT.md — TRENZO Production & Environment Guide
 
-> **Last Updated:** 2026-12-07
+> **Last Updated:** 2026-12-30
 > **Hosting:** Vercel (Frontend SPA) + Supabase Cloud (PostgreSQL, Auth, Storage, Edge Functions) + Razorpay
 
 ---
@@ -37,12 +37,12 @@ RAZORPAY_KEY_SECRET=<rzp_test_or_live_key_secret>
 RAZORPAY_WEBHOOK_SECRET=<your_razorpay_webhook_secret>
 
 SMTP_HOST=<smtp-host>
-SMTP_PORT=587
+SMTP_PORT=465
 SMTP_USER=<smtp-username>
 SMTP_PASSWORD=<smtp-password>
 SMTP_SENDER_NAME=TRENZO
 SMTP_SENDER_EMAIL=<verified-sender-email>
-# Optional HTTP relay fallback instead of raw SMTP:
+# Recommended on Supabase Edge Functions (ports 25/587 are blocked by default):
 # EMAIL_WEBHOOK_URL=https://<relay-endpoint>
 ```
 
@@ -54,7 +54,9 @@ Live verification against `jaeqgzfbiazpcsmrvvra.supabase.co` on 2026-12-07 confi
 2. `database_phase2_migration.sql` (Phase 2 Storefront & Checkout) — **Executed & Verified Live**
 3. `database_phase3_migration.sql` (Phase 3 Staff Operations & RBAC) — **Executed & Verified Live**
 4. `database_phase4_delivery_migration.sql` (Phase 4 Delivery Sync & Tracking) — **Executed & Verified Live**
-5. `database_phase5_payments_gst_invoices.sql` (Phase 5 Razorpay Payments, GST Engine, Invoices & Settings) — **PENDING OWNER EXECUTION** in Supabase SQL Editor.
+5. `database_phase5_payments_gst_invoices.sql` (Phase 5 Razorpay Payments, GST Engine, Invoices & Settings) — **Executed Live**
+6. `database_phase6_return_policy.sql` (Phase 6 Return Policy Settings & Return Requests) — **PENDING EXECUTION** (after unpausing Supabase project `jaeqgzfbiazpcsmrvvra`)
+7. `database_phase7_security_fixes.sql` (Phase 7 Security, RLS, Stock/Coupon Expiry, Unlisted Pincode, Credit Notes & Hardening) — **PENDING EXECUTION** (run immediately after Phase 6)
 
 ---
 

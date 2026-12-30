@@ -87,7 +87,11 @@ export function markRazorpayPaymentFailed(payload) {
 }
 
 export function initiateRazorpayRefund(payload) {
-  return invokePaymentFunction('razorpay-refund', payload);
+  const idempotencyKey = payload?.idempotencyKey || crypto.randomUUID();
+  return invokePaymentFunction('razorpay-refund', {
+    ...payload,
+    idempotencyKey,
+  });
 }
 
 export function reconcilePaymentOrder(payload) {

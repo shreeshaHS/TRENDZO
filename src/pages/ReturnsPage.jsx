@@ -28,7 +28,7 @@ const STATUS_FILTER_OPTIONS = [
 
 const NEXT_STATUS_BY_CURRENT = {
   requested: ['approved', 'rejected'],
-  approved: ['pickup_scheduled', 'received', 'refunded', 'rejected'],
+  approved: ['pickup_scheduled', 'received', 'rejected'],
   pickup_scheduled: ['received', 'rejected'],
   received: ['refunded'],
   refunded: [],
@@ -123,13 +123,17 @@ export function ReturnsPage({ portal = 'admin' }) {
   };
 
   const handleDirectRazorpayRefund = async () => {
-    if (!activeRow || !orderPayment) return;
+    if (!activeRow || !orderPayment || activeRow.status !== 'received') {
+      toast.error('Item must be received first', 'Mark the return as "Received at Warehouse" before issuing a Razorpay refund.');
+      return;
+    }
     setRefunding(true);
     try {
       const res = await initiateRazorpayRefund({
         paymentId: orderPayment.id,
         amount: Number(activeRow.requested_refund_amount || orderPayment.amount),
         reason: `Return ${activeRow.request_number}: ${formatReturnReason(activeRow.reason_code)}`,
+        idempotencyKey: `return-${activeRow.id}`,
       });
       await processReturnRequest({
         requestId: activeRow.id,

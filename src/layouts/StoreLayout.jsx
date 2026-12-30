@@ -44,6 +44,7 @@ export function StoreLayout() {
   useEffect(() => {
     setMobileOpen(false);
     setSearchFocused(false);
+    document.title = 'TRENZO — Everything You Need, All in One Place.';
   }, [location.pathname, location.search]);
 
   useEffect(() => {

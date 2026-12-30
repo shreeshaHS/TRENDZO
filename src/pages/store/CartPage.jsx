@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, Minus, Plus, ShoppingCart, Tag, Trash2, X } from 'lucide-react';
+import { ArrowRight, Minus, Plus, ShoppingCart, Trash2, X } from 'lucide-react';
 import { useCart } from '../../hooks/useCart';
 import { useToast } from '../../hooks/useToast';
-import { fetchActivePublicCoupons } from '../../features/store/storeService';
 import { formatINR } from '../../lib/formatters';
 import { getErrorMessage, supabase } from '../../lib/supabase';
 import { Button } from '../../components/ui/Button';
@@ -19,11 +18,6 @@ export function CartPage() {
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponMessage, setCouponMessage] = useState('');
   const [validatingCoupon, setValidatingCoupon] = useState(false);
-  const [publicCoupons, setPublicCoupons] = useState([]);
-
-  useEffect(() => {
-    fetchActivePublicCoupons().then(setPublicCoupons);
-  }, []);
 
   const handleApplyCoupon = async (codeOverride = null) => {
     const code = (codeOverride ?? couponInput).trim().toUpperCase();
@@ -54,7 +48,11 @@ export function CartPage() {
   };
 
   const discountAmount = Number(appliedCoupon?.discount_amount || 0);
-  const estimatedTotal = Math.max(0, summary.subtotal - discountAmount + summary.estimatedTax);
+  const isInclusiveGst = summary.gstPricingMode !== 'exclusive';
+  const estimatedTotal = Math.max(
+    0,
+    summary.subtotal - discountAmount + (isInclusiveGst ? 0 : summary.estimatedTax)
+  );
 
   return (
     <div className="mx-auto max-w-[1360px] px-4 py-8 sm:px-6 lg:px-8">
@@ -252,7 +250,9 @@ export function CartPage() {
                   </div>
                 )}
                 <div className="flex justify-between text-textSecondary">
-                  <span>Configured GST Estimate</span>
+                  <span>
+                    {isInclusiveGst ? 'Included GST Estimate' : 'Configured GST Estimate'}
+                  </span>
                   <span>{formatINR(summary.estimatedTax)}</span>
                 </div>
                 <div className="flex justify-between border-t border-border pt-2 text-base font-bold text-textPrimary">
@@ -281,37 +281,6 @@ export function CartPage() {
                 </span>
               </Button>
             </div>
-
-            {publicCoupons.length > 0 && (
-              <div className="rounded-2xl border border-border bg-surface1 p-4 space-y-2.5">
-                <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-textPrimary">
-                  <Tag className="h-3.5 w-3.5 text-accent" /> Available Offers
-                </p>
-                {publicCoupons.slice(0, 4).map((c) => (
-                  <div
-                    key={c.id}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface2 p-2.5 text-xs"
-                  >
-                    <div>
-                      <p className="font-mono font-bold text-accent">{c.code}</p>
-                      <p className="text-[11px] text-textMuted">
-                        {c.description ||
-                          (c.discount_type === 'percentage'
-                            ? `${c.discount_value}% off`
-                            : `${formatINR(c.discount_value)} off`)}
-                      </p>
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => handleApplyCoupon(c.code)}
-                    >
-                      Apply
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
         </div>
       )}

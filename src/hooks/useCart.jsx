@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { supabase, getErrorMessage } from '../lib/supabase';
 import { resolveEffectiveTaxRate } from '../lib/gst';
+import { fetchStorefrontSettings } from '../features/store/storeService';
 import { useAuth } from './useAuth';
 import { useToast } from './useToast';
 
@@ -32,6 +33,17 @@ export function CartProvider({ children }) {
   const [items, setItems] = useState([]);
   const [cartId, setCartId] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [gstPricingMode, setGstPricingMode] = useState('inclusive');
+
+  useEffect(() => {
+    fetchStorefrontSettings()
+      .then((s) => {
+        if (s?.gst_pricing_mode === 'exclusive' || s?.gst_pricing_mode === 'inclusive') {
+          setGstPricingMode(s.gst_pricing_mode);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const hydrateGuestItems = useCallback(async (rawRefs) => {
     if (!supabase || rawRefs.length === 0) return [];
@@ -207,18 +219,23 @@ export function CartProvider({ children }) {
             (sum, b) => sum + Math.max(0, Number(b.quantity_on_hand || 0) - Number(b.reserved_quantity || 0)),
             0
           )
-        : 50;
+        : 0;
 
       const productActive =
         p && p.status === 'active' && p.moderation_status === 'approved' && !p.is_archived;
-      const variantActive = !v || (v.is_active && !v.is_archived);
+      const variantActive = Boolean(v && v.is_active && !v.is_archived);
       const isAvailable = Boolean(productActive && variantActive && availableStock > 0);
 
       // Configured GST rate (if assigned in tax_categories -> effective active tax_rates)
       const taxRate = resolveEffectiveTaxRate(p?.tax_categories);
 
       const lineTotal = unitPrice * item.quantity;
-      const estimatedTax = Number(((lineTotal * taxRate) / 100).toFixed(2));
+      const estimatedTax =
+        gstPricingMode === 'inclusive'
+          ? taxRate > 0
+            ? Number((lineTotal - lineTotal / (1 + taxRate / 100)).toFixed(2))
+            : 0
+          : Number(((lineTotal * taxRate) / 100).toFixed(2));
 
       return {
         ...item,
@@ -232,7 +249,7 @@ export function CartProvider({ children }) {
         estimatedTax,
       };
     });
-  }, [items]);
+  }, [items, gstPricingMode]);
 
   const summary = useMemo(() => {
     const subtotal = enrichedItems.reduce((sum, i) => sum + (i.isAvailable ? i.lineTotal : 0), 0);
@@ -245,9 +262,10 @@ export function CartProvider({ children }) {
       itemCount,
       subtotal: Number(subtotal.toFixed(2)),
       estimatedTax: Number(estimatedTax.toFixed(2)),
+      gstPricingMode,
       hasUnavailableItems: enrichedItems.some((i) => !i.isAvailable || i.quantity > i.availableStock),
     };
-  }, [enrichedItems]);
+  }, [enrichedItems, gstPricingMode]);
 
   const addItem = useCallback(
     async ({ productId, variantId = null, quantity = 1, maxStock = 50 }) => {

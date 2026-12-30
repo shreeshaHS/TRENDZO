@@ -5,7 +5,6 @@ import { ORDER_STATUSES } from '../config/navigation';
 import { supabase, getErrorMessage } from '../lib/supabase';
 import { downloadInvoicePdf, fetchOrderInvoice, generateOrderInvoice } from '../lib/invoices';
 import { formatDateTime, formatINR } from '../lib/formatters';
-import { recordAdminActivity } from '../lib/audit';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../layouts/PageHeader';
@@ -116,12 +115,11 @@ export function OrderDetailPage() {
     if (!order) return;
     setSaving(true);
     try {
-      const { error: err } = await supabase
-        .from('orders')
-        .update({ admin_notes: adminNotes.trim() || null })
-        .eq('id', order.id);
+      const { error: err } = await supabase.rpc('update_order_notes_safe', {
+        p_order_id: order.id,
+        p_admin_notes: adminNotes.trim() || null,
+      });
       if (err) throw err;
-      await recordAdminActivity('order.notes_updated', 'order', order.id);
       toast.success('Admin notes saved');
       loadOrder();
     } catch (err) {

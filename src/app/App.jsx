@@ -1,82 +1,93 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { Suspense, lazy } from 'react';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from '../hooks/useAuth';
 import { CartProvider } from '../hooks/useCart';
 import { WishlistProvider } from '../hooks/useWishlist';
 import { ToastProvider } from '../hooks/useToast';
-import { AdminLayout } from '../layouts/AdminLayout';
-import { StaffLayout } from '../layouts/StaffLayout';
 import { StoreLayout } from '../layouts/StoreLayout';
 import { ProtectedRoute } from './ProtectedRoute';
 import { StaffProtectedRoute } from './StaffProtectedRoute';
 import { StoreProtectedRoute } from '../components/store/StoreProtectedRoute';
 
-// Phase 1 Admin Pages
-import { LoginPage } from '../pages/LoginPage';
-import { DashboardPage } from '../pages/DashboardPage';
-import { ProductsPage } from '../pages/ProductsPage';
-import { ProductFormPage } from '../pages/ProductFormPage';
-import { CategoriesPage } from '../pages/CategoriesPage';
-import { BrandsPage } from '../pages/BrandsPage';
-import { AttributesPage } from '../pages/AttributesPage';
-import { InventoryPage } from '../pages/InventoryPage';
-import { InventoryMovementsPage } from '../pages/InventoryMovementsPage';
-import { SuppliersPage } from '../pages/SuppliersPage';
-import { OrdersPage } from '../pages/OrdersPage';
-import { OrderDetailPage } from '../pages/OrderDetailPage';
-import { ReturnsPage } from '../pages/ReturnsPage';
-import { CustomersPage } from '../pages/CustomersPage';
-import { CouponsPage } from '../pages/CouponsPage';
-import { PromotionsPage } from '../pages/PromotionsPage';
-import { BannersPage } from '../pages/BannersPage';
-import { TaxSettingsPage } from '../pages/TaxSettingsPage';
-import { ShippingSettingsPage } from '../pages/ShippingSettingsPage';
-import { PaymentsPage } from '../pages/PaymentsPage';
-import { PaymentDetailPage } from '../pages/PaymentDetailPage';
-import { InvoicesPage } from '../pages/InvoicesPage';
-import { AdminUsersPage } from '../pages/AdminUsersPage';
-import { RolesPage } from '../pages/RolesPage';
-import { StaffTasksAdminPage } from '../pages/StaffTasksAdminPage';
-import { ActivityLogsPage } from '../pages/ActivityLogsPage';
-import { NotificationsPage } from '../pages/NotificationsPage';
-import { WebsiteSettingsPage } from '../pages/WebsiteSettingsPage';
-
-// Phase 2 Customer Storefront Pages
+// Eagerly loaded primary storefront pages
 import { HomePage } from '../pages/store/HomePage';
 import { CatalogPage } from '../pages/store/CatalogPage';
-import { BrandsDirectoryPage } from '../pages/store/BrandsDirectoryPage';
 import { ProductDetailPage } from '../pages/store/ProductDetailPage';
-import {
-  CustomerLoginPage,
-  CustomerRegisterPage,
-  ForgotPasswordPage,
-} from '../pages/store/CustomerAuthPages';
-import { WishlistPage } from '../pages/store/WishlistPage';
 import { CartPage } from '../pages/store/CartPage';
-import { CheckoutPage } from '../pages/store/CheckoutPage';
-import { OrderSuccessPage } from '../pages/store/OrderSuccessPage';
-import { AccountPage } from '../pages/store/AccountPage';
-import { AddressesPage } from '../pages/store/AddressesPage';
-import { CustomerOrdersPage } from '../pages/store/CustomerOrdersPage';
-import {
-  ContactPage,
-  PrivacyPolicyPage,
-  ReturnPolicyPage,
-  ShippingPolicyPage,
-  TermsPage,
-} from '../pages/store/PolicyPages';
 
-// Phase 3 Staff Panel Pages
-import { StaffLoginPage } from '../pages/staff/StaffLoginPage';
-import { StaffDashboardPage } from '../pages/staff/StaffDashboardPage';
-import { StaffOrdersPage } from '../pages/staff/StaffOrdersPage';
-import { StaffProductsPage } from '../pages/staff/StaffProductsPage';
-import { StaffSupportPage } from '../pages/staff/StaffSupportPage';
-import { StaffDeliveriesPage } from '../pages/staff/StaffDeliveriesPage';
-import { StaffTasksPage } from '../pages/staff/StaffTasksPage';
-import { StaffReportsPage } from '../pages/staff/StaffReportsPage';
-import { StaffActivityPage } from '../pages/staff/StaffActivityPage';
-import { StaffProfilePage } from '../pages/staff/StaffProfilePage';
-import { AuthCallbackPage } from '../pages/AuthCallbackPage';
+const lazyPage = (loader, exportName) =>
+  lazy(() => loader().then((mod) => ({ default: mod[exportName] })));
+
+// Layouts & secondary Storefront pages (code-split)
+const AdminLayout = lazyPage(() => import('../layouts/AdminLayout'), 'AdminLayout');
+const StaffLayout = lazyPage(() => import('../layouts/StaffLayout'), 'StaffLayout');
+const BrandsDirectoryPage = lazyPage(() => import('../pages/store/BrandsDirectoryPage'), 'BrandsDirectoryPage');
+const CustomerLoginPage = lazyPage(() => import('../pages/store/CustomerAuthPages'), 'CustomerLoginPage');
+const CustomerRegisterPage = lazyPage(() => import('../pages/store/CustomerAuthPages'), 'CustomerRegisterPage');
+const ForgotPasswordPage = lazyPage(() => import('../pages/store/CustomerAuthPages'), 'ForgotPasswordPage');
+const WishlistPage = lazyPage(() => import('../pages/store/WishlistPage'), 'WishlistPage');
+const CheckoutPage = lazyPage(() => import('../pages/store/CheckoutPage'), 'CheckoutPage');
+const OrderSuccessPage = lazyPage(() => import('../pages/store/OrderSuccessPage'), 'OrderSuccessPage');
+const AccountPage = lazyPage(() => import('../pages/store/AccountPage'), 'AccountPage');
+const AddressesPage = lazyPage(() => import('../pages/store/AddressesPage'), 'AddressesPage');
+const CustomerOrdersPage = lazyPage(() => import('../pages/store/CustomerOrdersPage'), 'CustomerOrdersPage');
+const ContactPage = lazyPage(() => import('../pages/store/PolicyPages'), 'ContactPage');
+const PrivacyPolicyPage = lazyPage(() => import('../pages/store/PolicyPages'), 'PrivacyPolicyPage');
+const ReturnPolicyPage = lazyPage(() => import('../pages/store/PolicyPages'), 'ReturnPolicyPage');
+const ShippingPolicyPage = lazyPage(() => import('../pages/store/PolicyPages'), 'ShippingPolicyPage');
+const TermsPage = lazyPage(() => import('../pages/store/PolicyPages'), 'TermsPage');
+const NotFoundPage = lazyPage(() => import('../pages/store/NotFoundPage'), 'NotFoundPage');
+const AuthCallbackPage = lazyPage(() => import('../pages/AuthCallbackPage'), 'AuthCallbackPage');
+
+// Phase 1 Admin Pages (code-split)
+const LoginPage = lazyPage(() => import('../pages/LoginPage'), 'LoginPage');
+const DashboardPage = lazyPage(() => import('../pages/DashboardPage'), 'DashboardPage');
+const ProductsPage = lazyPage(() => import('../pages/ProductsPage'), 'ProductsPage');
+const ProductFormPage = lazyPage(() => import('../pages/ProductFormPage'), 'ProductFormPage');
+const CategoriesPage = lazyPage(() => import('../pages/CategoriesPage'), 'CategoriesPage');
+const BrandsPage = lazyPage(() => import('../pages/BrandsPage'), 'BrandsPage');
+const AttributesPage = lazyPage(() => import('../pages/AttributesPage'), 'AttributesPage');
+const InventoryPage = lazyPage(() => import('../pages/InventoryPage'), 'InventoryPage');
+const InventoryMovementsPage = lazyPage(() => import('../pages/InventoryMovementsPage'), 'InventoryMovementsPage');
+const SuppliersPage = lazyPage(() => import('../pages/SuppliersPage'), 'SuppliersPage');
+const OrdersPage = lazyPage(() => import('../pages/OrdersPage'), 'OrdersPage');
+const OrderDetailPage = lazyPage(() => import('../pages/OrderDetailPage'), 'OrderDetailPage');
+const ReturnsPage = lazyPage(() => import('../pages/ReturnsPage'), 'ReturnsPage');
+const CustomersPage = lazyPage(() => import('../pages/CustomersPage'), 'CustomersPage');
+const CouponsPage = lazyPage(() => import('../pages/CouponsPage'), 'CouponsPage');
+const PromotionsPage = lazyPage(() => import('../pages/PromotionsPage'), 'PromotionsPage');
+const BannersPage = lazyPage(() => import('../pages/BannersPage'), 'BannersPage');
+const TaxSettingsPage = lazyPage(() => import('../pages/TaxSettingsPage'), 'TaxSettingsPage');
+const ShippingSettingsPage = lazyPage(() => import('../pages/ShippingSettingsPage'), 'ShippingSettingsPage');
+const PaymentsPage = lazyPage(() => import('../pages/PaymentsPage'), 'PaymentsPage');
+const PaymentDetailPage = lazyPage(() => import('../pages/PaymentDetailPage'), 'PaymentDetailPage');
+const InvoicesPage = lazyPage(() => import('../pages/InvoicesPage'), 'InvoicesPage');
+const AdminUsersPage = lazyPage(() => import('../pages/AdminUsersPage'), 'AdminUsersPage');
+const RolesPage = lazyPage(() => import('../pages/RolesPage'), 'RolesPage');
+const StaffTasksAdminPage = lazyPage(() => import('../pages/StaffTasksAdminPage'), 'StaffTasksAdminPage');
+const ActivityLogsPage = lazyPage(() => import('../pages/ActivityLogsPage'), 'ActivityLogsPage');
+const NotificationsPage = lazyPage(() => import('../pages/NotificationsPage'), 'NotificationsPage');
+const WebsiteSettingsPage = lazyPage(() => import('../pages/WebsiteSettingsPage'), 'WebsiteSettingsPage');
+
+// Phase 3 Staff Operations Panel (code-split)
+const StaffLoginPage = lazyPage(() => import('../pages/staff/StaffLoginPage'), 'StaffLoginPage');
+const StaffDashboardPage = lazyPage(() => import('../pages/staff/StaffDashboardPage'), 'StaffDashboardPage');
+const StaffOrdersPage = lazyPage(() => import('../pages/staff/StaffOrdersPage'), 'StaffOrdersPage');
+const StaffProductsPage = lazyPage(() => import('../pages/staff/StaffProductsPage'), 'StaffProductsPage');
+const StaffSupportPage = lazyPage(() => import('../pages/staff/StaffSupportPage'), 'StaffSupportPage');
+const StaffDeliveriesPage = lazyPage(() => import('../pages/staff/StaffDeliveriesPage'), 'StaffDeliveriesPage');
+const StaffTasksPage = lazyPage(() => import('../pages/staff/StaffTasksPage'), 'StaffTasksPage');
+const StaffReportsPage = lazyPage(() => import('../pages/staff/StaffReportsPage'), 'StaffReportsPage');
+const StaffActivityPage = lazyPage(() => import('../pages/staff/StaffActivityPage'), 'StaffActivityPage');
+const StaffProfilePage = lazyPage(() => import('../pages/staff/StaffProfilePage'), 'StaffProfilePage');
+
+function RouteFallback() {
+  return (
+    <div className="flex min-h-[40vh] items-center justify-center p-8 text-xs font-medium text-textMuted">
+      Loading TRENZO...
+    </div>
+  );
+}
 
 function Guarded({ permission, superAdmin = false, children }) {
   return (
@@ -101,7 +112,8 @@ export function App() {
         <AuthProvider>
           <CartProvider>
             <WishlistProvider>
-              <Routes>
+              <Suspense fallback={<RouteFallback />}>
+                <Routes>
                 <Route path="/auth/callback" element={<AuthCallbackPage />} />
 
                 {/* Phase 2 Customer Storefront */}
@@ -247,8 +259,11 @@ export function App() {
                   <Route path="profile" element={<StaffProfilePage />} />
                 </Route>
 
-                <Route path="*" element={<Navigate to="/" replace />} />
+                <Route path="*" element={<StoreLayout />}>
+                  <Route path="*" element={<NotFoundPage />} />
+                </Route>
               </Routes>
+              </Suspense>
             </WishlistProvider>
           </CartProvider>
         </AuthProvider>

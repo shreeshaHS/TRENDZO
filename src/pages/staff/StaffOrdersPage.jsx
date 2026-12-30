@@ -4,7 +4,6 @@ import { ArrowLeft, Eye, FileDown } from 'lucide-react';
 import { supabase, getErrorMessage } from '../../lib/supabase';
 import { downloadInvoicePdf, fetchOrderInvoice } from '../../lib/invoices';
 import { ORDER_TRANSITIONS } from '../../lib/rbac';
-import { recordAdminActivity } from '../../lib/audit';
 import { formatDateTime, formatINR } from '../../lib/formatters';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
@@ -298,12 +297,11 @@ function StaffOrderDetailView({ orderId }) {
     if (!order || !canWrite) return;
     setSaving(true);
     try {
-      const { error: err } = await supabase
-        .from('orders')
-        .update({ admin_notes: opsNote.trim() || null })
-        .eq('id', order.id);
+      const { error: err } = await supabase.rpc('update_order_notes_safe', {
+        p_order_id: order.id,
+        p_admin_notes: opsNote.trim() || null,
+      });
       if (err) throw err;
-      await recordAdminActivity('order.ops_note_updated', 'order', order.id);
       toast.success('Operational notes saved');
       loadOrder();
     } catch (err) {

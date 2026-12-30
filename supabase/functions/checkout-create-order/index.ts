@@ -50,7 +50,7 @@ Deno.serve(async (req) => {
         await closeRazorpayQrCode(razorpayQrId).catch(() => {});
       }
 
-      await serviceClient.rpc('mark_razorpay_payment_failed_tx', {
+      const { error: failTxErr } = await serviceClient.rpc('mark_razorpay_payment_failed_tx', {
         p_order_id: orderId,
         p_razorpay_order_id: razorpayOrderId,
         p_razorpay_payment_id: body.razorpayPaymentId || null,
@@ -59,6 +59,7 @@ Deno.serve(async (req) => {
         p_target_status: targetStatus,
         p_razorpay_qr_id: razorpayQrId,
       });
+      if (failTxErr) throw failTxErr;
 
       if (targetStatus === 'failed' && user.email) {
         await dispatchOrderEmailNotification(serviceClient, {
@@ -79,6 +80,9 @@ Deno.serve(async (req) => {
       return jsonResponse(req, { error: 'Invalid payment method.' }, 400);
     }
 
+    // Opportunistically expire unpaid Razorpay holds older than 30 min so stock/coupons recover
+    await serviceClient.rpc('release_expired_unpaid_orders', { p_expiry_minutes: 30 }).catch(() => {});
+
     const dbOrderPaymentMethod = requestedMethod === 'cod' ? 'cod' : 'razorpay';
     let order: any = null;
 
@@ -97,6 +101,13 @@ Deno.serve(async (req) => {
       }
       if (existingOrder.status === 'cancelled' || existingOrder.status === 'returned') {
         return jsonResponse(req, { error: `Cannot pay for a ${existingOrder.status} order.` }, 400);
+      }
+      if (existingOrder.payment_method !== dbOrderPaymentMethod) {
+        return jsonResponse(
+          req,
+          { error: `Order is locked to "${existingOrder.payment_method}" payment method.` },
+          400
+        );
       }
       order = existingOrder;
     } else {

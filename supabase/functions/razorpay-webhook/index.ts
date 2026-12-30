@@ -69,7 +69,7 @@ Deno.serve(async (req) => {
         .update({ retry_count: (existingEvent.retry_count || 0) + 1 })
         .eq('id', existingEvent.id);
     } else {
-      const { data: insertedEvent } = await serviceClient
+      const { data: insertedEvent, error: insEventErr } = await serviceClient
         .from('webhook_events')
         .insert({
           provider: 'razorpay',
@@ -81,6 +81,7 @@ Deno.serve(async (req) => {
         })
         .select('id')
         .single();
+      if (insEventErr) throw insEventErr;
       eventLogId = insertedEvent?.id || null;
     }
 
@@ -133,7 +134,7 @@ Deno.serve(async (req) => {
 
         if (paidPaise === expectedPaise && currencyOk) {
           if (eventType === 'payment.authorized' && !payEntity.captured) {
-            await serviceClient
+            const { error: authPayErr } = await serviceClient
               .from('payments')
               .update({
                 razorpay_payment_id: rzpPaymentId,
@@ -142,14 +143,16 @@ Deno.serve(async (req) => {
               })
               .eq('order_id', order.id)
               .neq('status', 'paid');
-            await serviceClient
+            if (authPayErr) throw authPayErr;
+            const { error: authOrdErr } = await serviceClient
               .from('orders')
               .update({ payment_status: 'authorized', razorpay_payment_id: rzpPaymentId })
               .eq('id', order.id)
               .eq('payment_status', 'pending');
+            if (authOrdErr) throw authOrdErr;
             finalStatus = 'processed';
           } else {
-            await serviceClient.rpc('confirm_razorpay_payment_tx', {
+            const { error: confirmErr } = await serviceClient.rpc('confirm_razorpay_payment_tx', {
               p_order_id: order.id,
               p_razorpay_order_id: rzpOrderId || order.razorpay_order_id || null,
               p_razorpay_payment_id: rzpPaymentId,
@@ -164,6 +167,7 @@ Deno.serve(async (req) => {
               p_source: `webhook:${eventType}`,
               p_razorpay_qr_id: rzpQrId,
             });
+            if (confirmErr) throw confirmErr;
             finalStatus = 'processed';
           }
         }
@@ -176,7 +180,7 @@ Deno.serve(async (req) => {
           .eq('razorpay_order_id', rzpOrderId)
           .maybeSingle();
         if (payLookup?.order_id) {
-          await serviceClient.rpc('mark_razorpay_payment_failed_tx', {
+          const { error: failErr } = await serviceClient.rpc('mark_razorpay_payment_failed_tx', {
             p_order_id: payLookup.order_id,
             p_razorpay_order_id: rzpOrderId,
             p_razorpay_payment_id: rzpPaymentId,
@@ -184,6 +188,7 @@ Deno.serve(async (req) => {
             p_failure_reason: payEntity?.error_description || 'Payment failed at provider.',
             p_target_status: 'failed',
           });
+          if (failErr) throw failErr;
           finalStatus = 'processed';
         }
       }
@@ -203,7 +208,7 @@ Deno.serve(async (req) => {
               ? 'failed'
               : 'pending';
 
-          await serviceClient.rpc('apply_refund_tx', {
+          const { error: refundTxErr } = await serviceClient.rpc('apply_refund_tx', {
             p_payment_id: payRow.id,
             p_razorpay_refund_id: refEntity.id,
             p_amount: Number((Number(refEntity.amount || 0) / 100).toFixed(2)),
@@ -212,6 +217,7 @@ Deno.serve(async (req) => {
             p_actor_id: null,
             p_provider_ref: { webhook_event: eventType, status: refEntity.status },
           });
+          if (refundTxErr) throw refundTxErr;
 
           const ordInfo = (payRow as any).orders;
           if (mappedStatus === 'processed' && ordInfo?.customer_id) {

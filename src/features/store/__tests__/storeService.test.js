@@ -84,6 +84,19 @@ describe('Phase 2 Storefront Product Summary & Variant Aggregation', () => {
     expect(summary.reviewCount).toBe(0);
     expect(summary.averageRating).toBe(0);
   });
+
+  it('marks variant-less products as out of stock (inventory-tracked variant required)', () => {
+    const summary = computeProductSummary({
+      id: 'p3',
+      title: 'Unconfigured Product',
+      product_images: [],
+      product_variants: [],
+      product_reviews: [],
+    });
+
+    expect(summary.inStock).toBe(false);
+    expect(summary.totalAvailableStock).toBe(0);
+  });
 });
 
 describe('computeDeliveryEstimate', () => {

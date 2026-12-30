@@ -18,6 +18,7 @@ export function StaffLayout() {
 
   useEffect(() => {
     setMobileOpen(false);
+    document.title = 'Trenzo Staff — Fulfillment & Support';
   }, [location.pathname]);
 
   useEffect(() => {

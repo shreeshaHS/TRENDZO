@@ -8,6 +8,8 @@ import {
 describe('GST & Order Calculation Engine', () => {
   it('evaluates intra-state vs inter-state place of supply cleanly', () => {
     expect(isIntraStateSupply('Karnataka', 'karnataka ')).toBe(true);
+    expect(isIntraStateSupply('KA', 'Karnataka')).toBe(true);
+    expect(isIntraStateSupply('NCT of Delhi', 'DL')).toBe(true);
     expect(isIntraStateSupply('Karnataka', 'Maharashtra')).toBe(false);
     expect(isIntraStateSupply('', 'Karnataka')).toBe(false);
   });

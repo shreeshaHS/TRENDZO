@@ -62,6 +62,7 @@ export function CheckoutPage() {
   const [couponResult, setCouponResult] = useState(null);
   const [deliveryEstimate, setDeliveryEstimate] = useState(null);
   const [serverPricing, setServerPricing] = useState(null);
+  const [pricingError, setPricingError] = useState('');
 
   const [paymentMethod, setPaymentMethod] = useState('razorpay');
   const [paymentState, setPaymentState] = useState({
@@ -93,7 +94,7 @@ export function CheckoutPage() {
           .order('is_default', { ascending: false })
           .order('created_at', { ascending: false }),
         supabase
-          .from('website_settings')
+          .from('storefront_settings')
           .select(
             'site_name, platform_state, gst_pricing_mode, shipping_tax_enabled, shipping_gst_rate, razorpay_enabled, razorpay_mode, cod_enabled, supported_payment_methods'
           )
@@ -171,6 +172,7 @@ export function CheckoutPage() {
       .catch(() => setDeliveryEstimate(null));
 
     if (items.length > 0) {
+      setPricingError('');
       supabase
         .rpc('calculate_order_pricing_preview', {
           p_address_id: selectedAddressId,
@@ -180,11 +182,18 @@ export function CheckoutPage() {
         .then(({ data, error }) => {
           if (!error && data) {
             setServerPricing(data);
+            setPricingError('');
           } else {
             setServerPricing(null);
+            setPricingError(error?.message || 'Unable to verify checkout pricing for this address.');
           }
         })
-        .catch(() => setServerPricing(null));
+        .catch((err) => {
+          setServerPricing(null);
+          setPricingError(getErrorMessage(err));
+        });
+    } else {
+      setPricingError('');
     }
   }, [
     addresses,
@@ -948,6 +957,11 @@ export function CheckoutPage() {
                   Delivery is currently marked unavailable for this pincode.
                 </p>
               )}
+              {pricingError && deliveryEstimate?.serviceable !== false && (
+                <p className="rounded-lg border border-danger/40 bg-danger/10 px-2.5 py-1.5 text-xs font-medium text-danger">
+                  {pricingError}
+                </p>
+              )}
               <div className="flex justify-between border-t border-border pt-2 text-base font-bold text-textPrimary">
                 <span>Total Payable</span>
                 <span>{formatINR(totals.grandTotal)}</span>
@@ -962,6 +976,7 @@ export function CheckoutPage() {
                 !selectedAddressId ||
                 summary.hasUnavailableItems ||
                 deliveryEstimate?.serviceable === false ||
+                Boolean(pricingError) ||
                 (paymentMethod === 'razorpay' && !totals.razorpayEnabled) ||
                 (paymentMethod === 'razorpay_qr' && !qrEnabled) ||
                 (paymentMethod === 'cod' && !totals.codAllowed)
