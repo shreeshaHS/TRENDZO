@@ -40,7 +40,7 @@ export function WebsiteSettingsPage() {
   const [settingId, setSettingId] = useState(null);
 
   const [form, setForm] = useState({
-    site_name: 'Trendzo',
+    site_name: 'TRENDZO',
     tagline: 'Everything You Need, All in One Place.',
     default_theme: 'dark',
     default_currency: 'INR',
@@ -106,7 +106,7 @@ export function WebsiteSettingsPage() {
         setSettingId(data.id);
         setForm((prev) => ({
           ...prev,
-          site_name: data.site_name || 'Trendzo',
+          site_name: data.site_name || 'TRENDZO',
           tagline: data.tagline || '',
           default_theme: data.default_theme || 'dark',
           default_currency: data.default_currency || 'INR',

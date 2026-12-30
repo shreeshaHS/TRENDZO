@@ -1,4 +1,4 @@
-# DEPLOYMENT.md — TRENZO Production & Environment Guide
+# DEPLOYMENT.md — TRENDZO Production & Environment Guide
 
 > **Last Updated:** 2026-12-30
 > **Hosting:** Vercel (Frontend SPA) + Supabase Cloud (PostgreSQL, Auth, Storage, Edge Functions) + Razorpay
@@ -40,7 +40,7 @@ SMTP_HOST=<smtp-host>
 SMTP_PORT=465
 SMTP_USER=<smtp-username>
 SMTP_PASSWORD=<smtp-password>
-SMTP_SENDER_NAME=TRENZO
+SMTP_SENDER_NAME=TRENDZO
 SMTP_SENDER_EMAIL=<verified-sender-email>
 # Recommended on Supabase Edge Functions (ports 25/587 are blocked by default):
 # EMAIL_WEBHOOK_URL=https://<relay-endpoint>

@@ -555,7 +555,7 @@ export function StoreLayout() {
           </div>
         </div>
         <div className="border-t border-border px-4 py-4 text-center text-xs text-textMuted">
-          © {new Date().getFullYear()} {settings?.site_name || 'Trendzo'}. All rights reserved.
+          © {new Date().getFullYear()} {settings?.site_name || 'TRENDZO'}. All rights reserved.
         </div>
       </footer>
     </div>

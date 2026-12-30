@@ -14,7 +14,7 @@ import {
 } from '../validators';
 import { calculateDiscountPercent, slugify } from '../formatters';
 
-describe('Trenzo Admin Validators & Formatters', () => {
+describe('Trendzo Admin Validators & Formatters', () => {
   it('validates product MRP vs selling price and ownership', () => {
     const invalid = validateProductInput({
       title: 'Phone',
@@ -92,7 +92,7 @@ describe('Trenzo Admin Validators & Formatters', () => {
     expect(validatePincode('56A001')).toBe(false);
 
     expect(validateSafeUrl('/category/electronics')).toBe(true);
-    expect(validateSafeUrl('https://trenzo.in/deals')).toBe(true);
+    expect(validateSafeUrl('https://trendzo.in/deals')).toBe(true);
     expect(validateSafeUrl('javascript:alert(1)')).toBe(false);
   });
 
@@ -103,7 +103,7 @@ describe('Trenzo Admin Validators & Formatters', () => {
   });
 
   it('validates email addresses and sanitizes post-auth redirect paths', () => {
-    expect(isValidEmail('customer@trenzo.in')).toBe(true);
+    expect(isValidEmail('customer@trendzo.in')).toBe(true);
     expect(isValidEmail('  user.name+tag@example.co.in  ')).toBe(true);
     expect(isValidEmail('invalid-email')).toBe(false);
     expect(isValidEmail('missing@domain')).toBe(false);
@@ -129,14 +129,14 @@ describe('Trenzo Admin Validators & Formatters', () => {
     expect(shortPwd.length).toBeGreaterThanOrEqual(8);
 
     const invite = buildStaffCredentialsInvite({
-      email: 'staff@trenzo.in',
+      email: 'staff@trendzo.in',
       fullName: 'Aarav Verma',
       roleName: 'Operations Manager',
       tempPassword: pwd,
-      loginUrl: 'https://trenzo.vercel.app/staff/login',
+      loginUrl: 'https://trendzo.vercel.app/staff/login',
     });
-    expect(invite.mailtoUrl).toContain('mailto:staff%40trenzo.in');
+    expect(invite.mailtoUrl).toContain('mailto:staff%40trendzo.in');
     expect(invite.body).toContain(pwd);
-    expect(invite.body).toContain('https://trenzo.vercel.app/staff/login');
+    expect(invite.body).toContain('https://trendzo.vercel.app/staff/login');
   });
 });

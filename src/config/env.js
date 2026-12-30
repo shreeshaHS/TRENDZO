@@ -30,7 +30,7 @@ export const env = {
 };
 
 /**
- * Resolves a normalized absolute URL for the deployed TRENZO app using VITE_APP_URL
+ * Resolves a normalized absolute URL for the deployed TRENDZO app using VITE_APP_URL
  * (with active browser origin fallback for local development).
  */
 export function getAppUrl(path = '') {

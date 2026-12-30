@@ -19,7 +19,7 @@ describe('Tax Invoice Snapshot PDF Generator', () => {
       tax_total: 180,
       grand_total: 1180,
       business_snapshot: {
-        legal_name: 'Trenzo Commerce',
+        legal_name: 'Trendzo Commerce',
         gstin: '29ABCDE1234F1Z5',
         state: 'Karnataka',
         terms: 'Subject to Bengaluru jurisdiction.',

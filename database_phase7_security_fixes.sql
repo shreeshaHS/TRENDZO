@@ -1,5 +1,5 @@
 -- ============================================================================
--- TRENZO — PHASE 7: SECURITY, INVENTORY, PAYMENT, GST & WORKFLOW HARDENING
+-- TRENDZO — PHASE 7: SECURITY, INVENTORY, PAYMENT, GST & WORKFLOW HARDENING
 -- Target: Supabase PostgreSQL (additive & idempotent; run AFTER Phases 1-6)
 -- ============================================================================
 -- Fixes addressed:
@@ -33,16 +33,30 @@ DROP POLICY IF EXISTS website_settings_public_select ON public.website_settings;
 DROP POLICY IF EXISTS coupons_public_select ON public.coupons;
 
 ALTER TABLE public.website_settings
-  ALTER COLUMN site_name SET DEFAULT 'Trendzo',
+  ALTER COLUMN site_name SET DEFAULT 'TRENDZO',
   ALTER COLUMN smtp_sender_name SET DEFAULT 'TRENDZO',
   ADD COLUMN IF NOT EXISTS credit_note_prefix text NOT NULL DEFAULT 'TRZ-CN',
   ADD COLUMN IF NOT EXISTS credit_note_next_seq integer NOT NULL DEFAULT 1;
 
 UPDATE public.website_settings
 SET
-  site_name = CASE WHEN site_name IN ('Trenzo', 'TRENZO') THEN 'Trendzo' ELSE site_name END,
-  smtp_sender_name = CASE WHEN smtp_sender_name IN ('Trenzo', 'TRENZO') THEN 'TRENDZO' ELSE smtp_sender_name END
+  site_name = CASE WHEN site_name IN ('Trenzo', 'Trendzo', 'TRENZO') THEN 'TRENDZO' ELSE site_name END,
+  smtp_sender_name = CASE WHEN smtp_sender_name IN ('Trenzo', 'Trendzo', 'TRENZO') THEN 'TRENDZO' ELSE smtp_sender_name END
 WHERE setting_key = 'global';
+
+ALTER TABLE public.shipments
+  ALTER COLUMN carrier_name SET DEFAULT 'Trendzo Fleet';
+
+UPDATE public.shipments
+SET carrier_name = 'Trendzo Fleet'
+WHERE carrier_name = 'Trenzo Fleet';
+
+ALTER TABLE public.product_reviews
+  ALTER COLUMN reviewer_name SET DEFAULT 'Trendzo Customer';
+
+UPDATE public.product_reviews
+SET reviewer_name = 'Trendzo Customer'
+WHERE reviewer_name = 'Trenzo Customer';
 
 CREATE OR REPLACE VIEW public.storefront_settings
 WITH (security_invoker = false) AS

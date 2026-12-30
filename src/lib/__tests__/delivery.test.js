@@ -26,7 +26,7 @@ describe('delivery utility helpers', () => {
     expect(formatDeliveryAddress({})).toBe('—');
   });
 
-  it('generates prefixed uppercase TRENZO tracking codes', () => {
+  it('generates prefixed uppercase TRENDZO tracking codes', () => {
     const code = generateTrackingCode();
     expect(code).toMatch(/^TRZ-SHP-[0-9]{8,}$/);
   });
