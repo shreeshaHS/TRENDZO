@@ -80,6 +80,18 @@ const SUBCATEGORY_KEYWORD_TEMPLATES = [
       { key: 'Care Instructions', placeholder: 'e.g. Wipe with clean dry cloth' },
     ],
   },
+  {
+    keywords: ['pen', 'ballpoint', 'gel pen', 'fountain pen', 'writing', 'marker'],
+    specs: [
+      { key: 'Ink Color', placeholder: 'e.g. Blue / Black / Red' },
+      { key: 'Tip Size', placeholder: 'e.g. 0.7 mm Fine Tip' },
+      { key: 'Pen Type', placeholder: 'e.g. Click / Retractable Ball Pen' },
+      { key: 'Body Material', placeholder: 'e.g. Matte Polymer / Stainless Steel Clip' },
+      { key: 'Refillable', placeholder: 'e.g. Yes (Standard Ballpoint Refill)' },
+      { key: 'Pack Size', placeholder: 'e.g. Single / Pack of 10' },
+      { key: 'Country of Origin', placeholder: 'e.g. India' },
+    ],
+  },
 ];
 
 const ROOT_CATEGORY_TEMPLATES = {
@@ -142,6 +154,13 @@ const ROOT_CATEGORY_TEMPLATES = {
     { key: 'Assembly Required', placeholder: 'e.g. DIY Basic Assembly (Tools Included)' },
     { key: 'Care Instructions', placeholder: 'e.g. Avoid direct moisture & sunlight' },
     { key: 'Warranty', placeholder: 'e.g. 3 Years Structural Warranty' },
+  ],
+  'stationery & office': [
+    { key: 'Product Type', placeholder: 'e.g. Ball Pen / Notebook / Desk Organizer' },
+    { key: 'Material', placeholder: 'e.g. ABS Polymer / Paper' },
+    { key: 'Ink / Color', placeholder: 'e.g. Blue / Black' },
+    { key: 'Pack Size', placeholder: 'e.g. Pack of 10' },
+    { key: 'Country of Origin', placeholder: 'e.g. India' },
   ],
 };
 

@@ -28,6 +28,15 @@ describe('getSpecificationTemplateForCategory', () => {
       categoryName: 'Furniture',
     });
     expect(furnitureSpecs.map((s) => s.key)).toContain('Dimensions (L x W x H)');
+
+    const penSpecs = getSpecificationTemplateForCategory({
+      categoryName: 'Stationery & Office',
+      subcategoryName: 'Pens & Writing',
+      productTitle: 'XO Ball Pen',
+    });
+    expect(penSpecs.map((s) => s.key)).toContain('Ink Color');
+    expect(penSpecs.map((s) => s.key)).toContain('Tip Size');
+    expect(penSpecs.map((s) => s.key)).toContain('Pack Size');
   });
 });
 
