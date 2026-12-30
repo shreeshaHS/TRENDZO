@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BarChart3, Download, Package, ShoppingBag, Ticket, Truck } from 'lucide-react';
 import { supabase, getErrorMessage } from '../../lib/supabase';
+import { groupCountBreakdown } from '../../lib/analytics';
 import { recordAdminActivity } from '../../lib/audit';
 import { formatDateTime } from '../../lib/formatters';
 import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../hooks/useToast';
 import { PageHeader } from '../../layouts/PageHeader';
 import { Card, MetricCard } from '../../components/ui/Card';
+import { DonutBreakdownChart, HorizontalBarList } from '../../components/ui/Charts';
 import { Button } from '../../components/ui/Button';
 import { Badge, statusToTone } from '../../components/ui/Badge';
 import { ErrorBanner, LoadingSkeleton } from '../../components/ui/StateViews';
@@ -118,6 +120,7 @@ export function StaffReportsPage() {
               s.status
             )
           ).length,
+          orderSlices: groupCountBreakdown(orders, (o) => o.status),
         });
       } else {
         setTeamStats(null);
@@ -132,6 +135,42 @@ export function StaffReportsPage() {
   useEffect(() => {
     loadReports();
   }, [loadReports]);
+
+  const personalWorkloadItems = useMemo(
+    () => [
+      {
+        key: 'orders',
+        label: 'Assigned Orders',
+        value: personalStats.assignedOrders,
+        color: 'var(--color-accent)',
+      },
+      {
+        key: 'open_tasks',
+        label: 'Open Tasks',
+        value: personalStats.openTasks,
+        color: 'var(--color-warning)',
+      },
+      {
+        key: 'done_tasks',
+        label: 'Completed Tasks',
+        value: personalStats.completedTasks,
+        color: 'var(--color-success)',
+      },
+      {
+        key: 'tickets',
+        label: 'Assigned Tickets',
+        value: personalStats.assignedTickets,
+        color: 'var(--color-info)',
+      },
+      {
+        key: 'deliveries_done',
+        label: 'Delivered Shipments',
+        value: personalStats.deliveredShipments,
+        color: 'var(--color-gold)',
+      },
+    ],
+    [personalStats]
+  );
 
   const handleExportCsv = async () => {
     if (!canExport) {
@@ -274,6 +313,55 @@ export function StaffReportsPage() {
               </div>
             </Card>
           )}
+
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Card
+              title="My Workload Visualization"
+              subtitle="Comparison across assigned orders, tasks, tickets, and deliveries"
+            >
+              <HorizontalBarList items={personalWorkloadItems} />
+            </Card>
+
+            {teamStats ? (
+              <Card
+                title="Team Order Lifecycle Chart"
+                subtitle="Live share of team orders by fulfillment status"
+              >
+                <DonutBreakdownChart
+                  slices={teamStats.orderSlices}
+                  centerLabel="Team Orders"
+                  emptyText="No team order data yet."
+                />
+              </Card>
+            ) : (
+              <Card
+                title="Delivery Completion Rate"
+                subtitle="Completed vs pending assigned shipments"
+              >
+                <DonutBreakdownChart
+                  slices={[
+                    {
+                      key: 'delivered',
+                      label: 'Delivered',
+                      value: personalStats.deliveredShipments,
+                      color: 'var(--color-success)',
+                    },
+                    {
+                      key: 'remaining',
+                      label: 'Pending / In-Transit',
+                      value: Math.max(
+                        0,
+                        personalStats.assignedShipments - personalStats.deliveredShipments
+                      ),
+                      color: 'var(--color-warning)',
+                    },
+                  ]}
+                  centerLabel="Shipments"
+                  emptyText="No shipments assigned to your profile yet."
+                />
+              </Card>
+            )}
+          </div>
 
           <Card
             title="Recently Assigned Orders"

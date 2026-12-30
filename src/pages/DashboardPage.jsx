@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Package,
@@ -9,18 +9,40 @@ import {
   Store,
   IndianRupee,
   ArrowRight,
+  BarChart3,
 } from 'lucide-react';
 import { supabase, getErrorMessage } from '../lib/supabase';
+import {
+  buildDailyOrderSeries,
+  buildPaymentMethodBreakdown,
+  groupCountBreakdown,
+} from '../lib/analytics';
 import { formatDateTime, formatINR } from '../lib/formatters';
 import { PageHeader } from '../layouts/PageHeader';
 import { Card, MetricCard } from '../components/ui/Card';
 import { Badge, statusToTone } from '../components/ui/Badge';
+import {
+  DonutBreakdownChart,
+  HorizontalBarList,
+  TrendAreaChart,
+} from '../components/ui/Charts';
 import { EmptyState, ErrorBanner, LoadingSkeleton } from '../components/ui/StateViews';
 import { Button } from '../components/ui/Button';
+
+const STATUS_COLORS = {
+  delivered: 'var(--color-success)',
+  confirmed: 'var(--color-info)',
+  processing: 'var(--color-accent)',
+  shipped: 'var(--color-gold)',
+  pending: 'var(--color-warning)',
+  cancelled: 'var(--color-danger)',
+  returned: '#8B5CF6',
+};
 
 export function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [trendDays, setTrendDays] = useState(14);
   const [stats, setStats] = useState({
     totalProducts: 0,
     activeProducts: 0,
@@ -32,6 +54,8 @@ export function DashboardPage() {
     lowStockCount: 0,
     grossOrderValue: 0,
     paidOrderValue: 0,
+    orderRows: [],
+    categoryBreakdown: [],
     orderStatusCounts: {},
     recentOrders: [],
     recentLogs: [],
@@ -54,14 +78,16 @@ export function DashboardPage() {
         recentLogsRes,
         recentProductsRes,
       ] = await Promise.all([
-        supabase.from('products').select('id, status, is_archived'),
-        supabase.from('categories').select('id', { count: 'exact', head: true }).eq('is_archived', false),
+        supabase.from('products').select('id, status, is_archived, category_id'),
+        supabase.from('categories').select('id, name').eq('is_archived', false),
         supabase
           .from('user_roles')
           .select('id, roles!inner(code)', { count: 'exact', head: true })
           .eq('roles.code', 'customer'),
         supabase.from('sellers').select('id', { count: 'exact', head: true }),
-        supabase.from('orders').select('id, status, payment_status, grand_total'),
+        supabase
+          .from('orders')
+          .select('id, status, payment_status, payment_method, grand_total, placed_at'),
         supabase.from('inventory_balances').select('quantity_on_hand, low_stock_threshold'),
         supabase
           .from('orders')
@@ -90,9 +116,16 @@ export function DashboardPage() {
       ].filter(Boolean);
       if (allErrors.length > 0) throw allErrors[0];
 
+      const categoryRows = categoriesRes.data || [];
+      const catNameById = Object.fromEntries(categoryRows.map((c) => [c.id, c.name]));
+
       const productRows = (productsRes.data || []).filter((p) => !p.is_archived);
       const activeProducts = productRows.filter((p) => p.status === 'active').length;
       const inactiveProducts = productRows.filter((p) => p.status !== 'active').length;
+      const categoryBreakdown = groupCountBreakdown(
+        productRows,
+        (p) => catNameById[p.category_id] || 'Uncategorized'
+      ).slice(0, 6);
 
       const orderRows = ordersRes.data || [];
       const orderStatusCounts = {};
@@ -116,13 +149,15 @@ export function DashboardPage() {
         totalProducts: productRows.length,
         activeProducts,
         inactiveProducts,
-        categories: categoriesRes.count || 0,
+        categories: categoryRows.length,
         customers: customersRes.count || 0,
         sellers: sellersRes.count || 0,
         orders: orderRows.length,
         lowStockCount,
         grossOrderValue,
         paidOrderValue,
+        orderRows,
+        categoryBreakdown,
         orderStatusCounts,
         recentOrders: recentOrdersRes.data || [],
         recentLogs: recentLogsRes.data || [],
@@ -138,6 +173,30 @@ export function DashboardPage() {
   useEffect(() => {
     loadDashboard();
   }, [loadDashboard]);
+
+  const dailyOrderSeries = useMemo(
+    () => buildDailyOrderSeries(stats.orderRows, trendDays),
+    [stats.orderRows, trendDays]
+  );
+
+  const orderStatusSlices = useMemo(
+    () =>
+      groupCountBreakdown(stats.orderRows, (o) => o.status).map((s) => ({
+        ...s,
+        color: STATUS_COLORS[s.key] || undefined,
+      })),
+    [stats.orderRows]
+  );
+
+  const paymentMethodSlices = useMemo(
+    () =>
+      buildPaymentMethodBreakdown(stats.orderRows).map((m) => ({
+        key: m.key,
+        label: m.label,
+        value: m.count,
+      })),
+    [stats.orderRows]
+  );
 
   return (
     <div>
@@ -210,37 +269,101 @@ export function DashboardPage() {
             />
           </div>
 
-          {/* Order Status Breakdown */}
-          <Card
-            title="Order Status Summary"
-            subtitle="Counts grouped by verified order status"
-            action={
-              <Link to="/admin/orders" className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline">
-                View all orders <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            }
-          >
-            {stats.orders === 0 ? (
-              <EmptyState
-                title="No orders recorded yet"
-                description="Order metrics will populate once real orders exist in the orders table."
-              />
-            ) : (
-              <div className="flex flex-wrap gap-3">
-                {Object.entries(stats.orderStatusCounts).map(([status, count]) => (
-                  <div
-                    key={status}
-                    className="flex items-center gap-2.5 rounded-lg border border-border bg-surface2 px-3.5 py-2"
-                  >
-                    <Badge tone={statusToTone(status)}>{status}</Badge>
-                    <span className="font-display text-lg font-bold tabular-nums text-textPrimary">
-                      {count}
-                    </span>
+          {/* Visual Analytics Charts */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <div className="lg:col-span-7">
+              <Card
+                title="Revenue & Order Trend"
+                subtitle={`Daily verified paid revenue vs gross order value (last ${trendDays} days)`}
+                action={
+                  <div className="flex items-center gap-1 rounded-lg border border-border bg-surface2 p-0.5">
+                    {[7, 14, 30].map((d) => (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => setTrendDays(d)}
+                        className={`rounded-md px-2 py-1 text-[11px] font-semibold transition ${
+                          trendDays === d
+                            ? 'bg-accent text-white'
+                            : 'text-textSecondary hover:text-textPrimary'
+                        }`}
+                      >
+                        {d}D
+                      </button>
+                    ))}
                   </div>
-                ))}
-              </div>
-            )}
-          </Card>
+                }
+              >
+                <TrendAreaChart
+                  data={dailyOrderSeries}
+                  primaryKey="paidRevenue"
+                  primaryLabel="Verified Paid"
+                  secondaryKey="grossRevenue"
+                  secondaryLabel="Gross Orders"
+                  isCurrency
+                />
+              </Card>
+            </div>
+
+            <div className="lg:col-span-5">
+              <Card
+                title="Order Status Breakdown"
+                subtitle="Distribution across fulfillment lifecycle"
+                action={
+                  <Link
+                    to="/admin/orders"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
+                  >
+                    View all <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                }
+              >
+                <DonutBreakdownChart
+                  slices={orderStatusSlices}
+                  centerLabel="Orders"
+                  emptyText="Order distribution chart will appear once orders exist."
+                />
+              </Card>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <Card
+              title="Catalog Distribution by Category"
+              subtitle="Top categories by active/draft product count"
+              action={<BarChart3 className="h-4 w-4 text-textMuted" />}
+            >
+              <HorizontalBarList
+                items={stats.categoryBreakdown.map((c) => ({
+                  key: c.key,
+                  label: c.label,
+                  value: c.value,
+                  hint: `(${c.percent}%)`,
+                }))}
+                formatValue={(v) => `${v} products`}
+                emptyText="No products categorized yet."
+              />
+            </Card>
+
+            <Card
+              title="Checkout Payment Mix"
+              subtitle="Razorpay vs COD order share"
+              action={
+                <Link
+                  to="/admin/payments"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
+                >
+                  Payments <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              }
+            >
+              <DonutBreakdownChart
+                slices={paymentMethodSlices}
+                centerLabel="Checkouts"
+                emptyText="Payment method split will populate once orders are placed."
+              />
+            </Card>
+          </div>
 
           {/* Activity, Recent Orders & Recent Products */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">

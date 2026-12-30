@@ -9,8 +9,8 @@
 | Check | Command | Outcome | Notes |
 | --- | --- | --- | --- |
 | ESLint | `npm run lint` | **Passed** (exit 0) | 0 errors, 5 pre-existing fast-refresh warnings (`Badge.jsx`, `useAuth.jsx`, `useCart.jsx`, `useToast.jsx`, `useWishlist.jsx`) |
-| Unit & Scope Tests | `npm test` (`vitest run`) | **Passed** (exit 0) | 9 test files, **46/46 tests passed** (`rbac.test.js` 10, `validators.test.js` 9, `storeService.test.js` 7, `returns.test.js` 6, `gst.test.js` 5, `categorySpecifications.test.js` 3, `delivery.test.js` 3, `scope.test.js` 2, `invoices.test.js` 1) |
-| Production Build | `npm run build` (`vite build`) | **Passed** (exit 0) | 1,986 modules transformed; `dist/assets/index-D4IX4n7O.js` **148.60 kB** (39.97 kB gzipped), `dist/assets/trenzo-gold-logo-CK0Cxaxy.png` **59.82 kB**, 0 chunk-size warnings |
+| Unit & Scope Tests | `npm test` (`vitest run`) | **Passed** (exit 0) | 10 test files, **49/49 tests passed** (`rbac.test.js` 10, `validators.test.js` 9, `storeService.test.js` 7, `returns.test.js` 6, `gst.test.js` 5, `analytics.test.js` 3, `categorySpecifications.test.js` 3, `delivery.test.js` 3, `scope.test.js` 2, `invoices.test.js` 1) |
+| Production Build | `npm run build` (`vite build`) | **Passed** (exit 0) | 1,987 modules transformed; `dist/assets/index-Y1LVdSO2.js` **148.65 kB** (40.01 kB gzipped), `Charts-CPP0OHPz.js` **12.68 kB**, 0 chunk-size warnings |
 | Client Bundle Secret Scan | `Select-String -Path "dist\assets\*.js" -Pattern "service_role\|rzp_live\|RAZORPAY_KEY_SECRET\|RAZORPAY_WEBHOOK_SECRET\|SMTP_PASSWORD"` | **Passed** (0 matches) | Verified no secrets or backend credentials in built client bundle |
 | Dependency Audit | `npm audit` | **Passed** (exit 0) | **0 vulnerabilities** (`vitest` upgraded to `^4.1.12`) |
 

@@ -10,11 +10,13 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { supabase, getErrorMessage } from '../lib/supabase';
+import { buildDailyCashflowSeries, buildPaymentMethodBreakdown } from '../lib/analytics';
 import { reconcilePaymentOrder } from '../lib/razorpay';
 import { formatDateTime, formatINR } from '../lib/formatters';
 import { useToast } from '../hooks/useToast';
 import { PageHeader } from '../layouts/PageHeader';
 import { Card } from '../components/ui/Card';
+import { DonutBreakdownChart, GroupedBarChart } from '../components/ui/Charts';
 import { DataTable } from '../components/ui/DataTable';
 import { Button } from '../components/ui/Button';
 import { Badge, statusToTone } from '../components/ui/Badge';
@@ -43,6 +45,7 @@ export function PaymentsPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [providerFilter, setProviderFilter] = useState('all');
   const [reconcilingId, setReconcilingId] = useState('');
+  const [chartDays, setChartDays] = useState(14);
   const [page, setPage] = useState(1);
 
   const loadData = useCallback(async () => {
@@ -107,8 +110,14 @@ export function PaymentsPage() {
       refundTotal,
       partialRefundCount,
       methodBreakdown,
+      cashflowSeries: buildDailyCashflowSeries(payments, refunds, chartDays),
+      methodSlices: buildPaymentMethodBreakdown(payments).map((m) => ({
+        key: m.key,
+        label: m.label,
+        value: m.count,
+      })),
     };
-  }, [payments, refunds]);
+  }, [payments, refunds, chartDays]);
 
   const filteredPayments = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -364,6 +373,52 @@ export function PaymentsPage() {
             )}
           </div>
         </Card>
+      </div>
+
+      {/* Visual Payment Analytics */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="lg:col-span-7">
+          <Card
+            title="Collections vs Refunds Cashflow"
+            subtitle={`Verified inflows compared to processed refunds (last ${chartDays} days)`}
+            action={
+              <div className="flex items-center gap-1 rounded-lg border border-border bg-surface2 p-0.5">
+                {[7, 14, 30].map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setChartDays(d)}
+                    className={`rounded-md px-2 py-1 text-[11px] font-semibold transition ${
+                      chartDays === d
+                        ? 'bg-accent text-white'
+                        : 'text-textSecondary hover:text-textPrimary'
+                    }`}
+                  >
+                    {d}D
+                  </button>
+                ))}
+              </div>
+            }
+          >
+            <GroupedBarChart
+              data={metrics.cashflowSeries}
+              primaryKey="collected"
+              primaryLabel="Collected"
+              secondaryKey="refunded"
+              secondaryLabel="Refunded"
+              isCurrency
+            />
+          </Card>
+        </div>
+        <div className="lg:col-span-5">
+          <Card title="Payment Method Distribution" subtitle="Transactions grouped by gateway method">
+            <DonutBreakdownChart
+              slices={metrics.methodSlices}
+              centerLabel="Attempts"
+              emptyText="No payment transactions recorded yet."
+            />
+          </Card>
+        </div>
       </div>
 
       {tab === 'transactions' ? (
