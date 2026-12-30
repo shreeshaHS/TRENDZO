@@ -57,6 +57,7 @@ Live verification against `jaeqgzfbiazpcsmrvvra.supabase.co` on 2026-12-07 confi
 5. `database_phase5_payments_gst_invoices.sql` (Phase 5 Razorpay Payments, GST Engine, Invoices & Settings) — **Executed Live**
 6. `database_phase6_return_policy.sql` (Phase 6 Return Policy Settings & Return Requests) — **PENDING EXECUTION** (after unpausing Supabase project `jaeqgzfbiazpcsmrvvra`)
 7. `database_phase7_security_fixes.sql` (Phase 7 Security, RLS, Stock/Coupon Expiry, Unlisted Pincode, Credit Notes & Hardening) — **PENDING EXECUTION** (run immediately after Phase 6)
+8. `database_phase8_mumbai_shipping_config.sql` (Phase 8 Mumbai / Maharashtra Origin State & Shipping Zones/Rules/Pincodes) — **PENDING EXECUTION** (run after Phase 7)
 
 ---
 

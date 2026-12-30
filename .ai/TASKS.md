@@ -24,3 +24,4 @@
 | P5-S6 | Unpause Supabase, run `database_phase6_return_policy.sql` & `database_phase7_security_fixes.sql`, redeploy Edge Functions, configure `EMAIL_WEBHOOK_URL` & GSTIN | Owner + AI | Pending | Requires unpausing `jaeqgzfbiazpcsmrvvra` in Supabase Dashboard |
 | P6-R1 | Legal policy pages, return eligibility rules, `ReturnsPage`, `database_phase6_return_policy.sql` | AI | Done | Pending DB migration execution |
 | P7-S1 | Fix audit findings (reviews/settings/coupons RLS, variant stock, expiry TTL, COD/shipment guards, webhook 500, GST credit notes, cancel order, Cart GST fix, lazy routes, compressed logo, CI) | AI | Done | Verified locally via lint, Vitest, Vite build & npm audit |
+| P8-C1 | Create `database_phase8_mumbai_shipping_config.sql` (Maharashtra state code 27 + Mumbai/MH/Metro shipping zones, rules & starter pincodes) | AI | Done | Pending execution in Supabase SQL Editor after Phase 7 |
