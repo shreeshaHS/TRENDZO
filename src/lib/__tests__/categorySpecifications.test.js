@@ -37,6 +37,30 @@ describe('getSpecificationTemplateForCategory', () => {
     expect(penSpecs.map((s) => s.key)).toContain('Ink Color');
     expect(penSpecs.map((s) => s.key)).toContain('Tip Size');
     expect(penSpecs.map((s) => s.key)).toContain('Pack Size');
+
+    const notebookSpecs = getSpecificationTemplateForCategory({
+      categoryName: 'Stationery & Office',
+      subcategoryName: 'Notebooks & Diaries',
+      productTitle: 'Classmate Pulse Spiral Notebook',
+    });
+    expect(notebookSpecs.map((s) => s.key)).toContain('Paper GSM');
+    expect(notebookSpecs.map((s) => s.key)).toContain('Binding Type');
+
+    const calculatorSpecs = getSpecificationTemplateForCategory({
+      categoryName: 'Stationery & Office',
+      subcategoryName: 'Calculators & Desk',
+      productTitle: 'Casio FX-991CW Scientific Calculator',
+    });
+    expect(calculatorSpecs.map((s) => s.key)).toContain('Functions');
+    expect(calculatorSpecs.map((s) => s.key)).toContain('Power Source');
+
+    const sketchSpecs = getSpecificationTemplateForCategory({
+      categoryName: 'Stationery & Office',
+      subcategoryName: 'Art & Craft',
+      productTitle: 'Faber-Castell Connector Sketch Pens',
+    });
+    expect(sketchSpecs.map((s) => s.key)).toContain('Pack Count');
+    expect(sketchSpecs.map((s) => s.key)).toContain('Child Safe');
   });
 });
 

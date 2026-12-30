@@ -23,7 +23,7 @@ const SUBCATEGORY_KEYWORD_TEMPLATES = [
     ],
   },
   {
-    keywords: ['laptop', 'notebook', 'desktop'],
+    keywords: ['laptop', 'notebook pc', 'desktop'],
     specs: [
       { key: 'Processor', placeholder: 'e.g. Intel Core Ultra 7 / Ryzen 7' },
       { key: 'RAM', placeholder: 'e.g. 16 GB LPDDR5x' },
@@ -81,7 +81,53 @@ const SUBCATEGORY_KEYWORD_TEMPLATES = [
     ],
   },
   {
-    keywords: ['pen', 'ballpoint', 'gel pen', 'fountain pen', 'writing', 'marker'],
+    keywords: ['notebook', 'diary', 'journal', 'register', 'sketchbook', 'notepad'],
+    specs: [
+      { key: 'Size / Format', placeholder: 'e.g. A4 (29.7 x 21 cm) / A5' },
+      { key: 'Pages / Sheets', placeholder: 'e.g. 180 Pages' },
+      { key: 'Ruling Type', placeholder: 'e.g. Single Line / Unruled / Ruled' },
+      { key: 'Binding Type', placeholder: 'e.g. Spiral Bound / Hardcover / Softbound' },
+      { key: 'Paper GSM', placeholder: 'e.g. 70 GSM Smooth Maplitho' },
+      { key: 'Cover Material', placeholder: 'e.g. Polypropylene / Laminated Board' },
+      { key: 'Country of Origin', placeholder: 'e.g. India' },
+    ],
+  },
+  {
+    keywords: ['calculator', 'scientific calculator', 'desk calculator'],
+    specs: [
+      { key: 'Calculator Type', placeholder: 'e.g. Non-Programmable Scientific' },
+      { key: 'Display', placeholder: 'e.g. High-Resolution Natural Textbook LCD' },
+      { key: 'Functions', placeholder: 'e.g. 540+ Mathematical Functions' },
+      { key: 'Power Source', placeholder: 'e.g. Solar + LR44 Battery (Two-Way Power)' },
+      { key: 'Protective Case', placeholder: 'e.g. Slide-On Hard Case Included' },
+      { key: 'Warranty', placeholder: 'e.g. 3 Years Manufacturer Warranty' },
+      { key: 'Country of Origin', placeholder: 'e.g. Thailand / Philippines / India' },
+    ],
+  },
+  {
+    keywords: ['geometry', 'compass box', 'math instrument', 'drafting'],
+    specs: [
+      { key: 'Set Contents', placeholder: 'e.g. Compass, Divider, Scale, Set Squares, Protractor' },
+      { key: 'Box Material', placeholder: 'e.g. Powder-Coated Metal Tin / Hard Plastic' },
+      { key: 'Scale Length', placeholder: 'e.g. 15 cm Transparent Scale' },
+      { key: 'Locking Mechanism', placeholder: 'e.g. Die-Cast Self-Centering Compass' },
+      { key: 'Ideal For', placeholder: 'e.g. School Students & Technical Drawing' },
+      { key: 'Country of Origin', placeholder: 'e.g. India' },
+    ],
+  },
+  {
+    keywords: ['sketch pen', 'connector pen', 'art & craft', 'crayon', 'pastel', 'color pen'],
+    specs: [
+      { key: 'Pack Count', placeholder: 'e.g. Pack of 25 Shades' },
+      { key: 'Ink Type', placeholder: 'e.g. Water-Based Washable Non-Toxic Ink' },
+      { key: 'Tip Type', placeholder: 'e.g. Medium Bullet Felt Tip' },
+      { key: 'Special Feature', placeholder: 'e.g. Interlocking Clip Caps / Ventilated Safety Cap' },
+      { key: 'Child Safe', placeholder: 'e.g. Yes (EN-71 Compliant)' },
+      { key: 'Country of Origin', placeholder: 'e.g. India' },
+    ],
+  },
+  {
+    keywords: ['pen', 'ballpoint', 'gel pen', 'rollerball', 'fountain pen', 'writing', 'marker'],
     specs: [
       { key: 'Ink Color', placeholder: 'e.g. Blue / Black / Red' },
       { key: 'Tip Size', placeholder: 'e.g. 0.7 mm Fine Tip' },
