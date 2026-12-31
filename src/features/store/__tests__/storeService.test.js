@@ -157,6 +157,45 @@ describe('computeDeliveryEstimate', () => {
     expect(est.daysLabel).toBe('3–5 days');
     expect(est.chargeAmount).toBe(40);
   });
+
+  it('falls back to Indian postal prefix + active zone when pincode is unlisted', () => {
+    const est = computeDeliveryEstimate({
+      pincode: '400002',
+      pincodeRecord: null,
+      activeZones: [
+        { id: 'z-mmr', name: 'Mumbai & MMR', states: ['Maharashtra'] },
+        { id: 'z-roi', name: 'Rest of India', states: [] },
+      ],
+      activeRules: [
+        { id: 'r-mmr-free', zone_id: 'z-mmr', min_order_value: 499, charge_amount: 0, estimated_days_min: 1, estimated_days_max: 2 },
+        { id: 'r-mmr-paid', zone_id: 'z-mmr', min_order_value: 0, max_order_value: 498.99, charge_amount: 39, estimated_days_min: 1, estimated_days_max: 2 },
+      ],
+      storefrontSettings: { cod_enabled: true },
+      orderSubtotal: 799,
+      referenceDate: refDate,
+    });
+
+    expect(est.serviceable).toBe(true);
+    expect(est.codAvailable).toBe(true);
+    expect(est.zoneName).toBe('Mumbai & MMR');
+    expect(est.chargeAmount).toBe(0);
+    expect(est.minDays).toBe(1);
+    expect(est.maxDays).toBe(2);
+    expect(est.source).toBe('postal_prefix_zone');
+  });
+
+  it('rejects APO/FPO 9xxxxx pincodes unless explicitly listed in serviceable_pincodes', () => {
+    const est = computeDeliveryEstimate({
+      pincode: '900001',
+      pincodeRecord: null,
+      activeZones: [],
+      activeRules: [],
+      referenceDate: refDate,
+    });
+
+    expect(est.serviceable).toBe(false);
+    expect(est.codAvailable).toBe(false);
+  });
 });
 
 describe('mergeProductSpecifications & buildVariantAttributeAxes', () => {

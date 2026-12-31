@@ -1,4 +1,5 @@
 import { supabase } from '../../lib/supabase';
+import { addBusinessDaysFromIst, classifyIndianPincode } from '../../lib/pincodeDelivery';
 
 const PRODUCT_CARD_SELECT = `
   id, title, slug, sku, summary, mrp, selling_price, currency, status, is_featured, created_at,
@@ -334,36 +335,73 @@ export async function fetchProductDetailBySlug(slug) {
 export async function checkPincodeDelivery(pincode) {
   if (!supabase) return null;
   const clean = String(pincode || '').trim();
-  const [{ data: pinData, error: pinErr }, { data: rulesData }] = await Promise.all([
-    supabase.from('serviceable_pincodes').select('*, shipping_zones(id, name)').eq('pincode', clean).maybeSingle(),
-    supabase.from('shipping_rules').select('*').eq('is_active', true),
-  ]);
+  const [{ data: pinData, error: pinErr }, { data: zonesData }, { data: rulesData }, { data: settingsData }] =
+    await Promise.all([
+      supabase.from('serviceable_pincodes').select('*, shipping_zones(id, name)').eq('pincode', clean).maybeSingle(),
+      supabase.from('shipping_zones').select('id, name, states').eq('is_active', true),
+      supabase.from('shipping_rules').select('*').eq('is_active', true),
+      supabase.from('storefront_settings').select('cod_enabled, platform_state').eq('setting_key', 'global').maybeSingle(),
+    ]);
   if (pinErr) throw pinErr;
-  return { pincodeRecord: pinData, activeRules: rulesData || [] };
+  return {
+    pincode: clean,
+    pincodeRecord: pinData,
+    activeZones: zonesData || [],
+    activeRules: rulesData || [],
+    storefrontSettings: settingsData || null,
+  };
 }
 
-function formatShortDeliveryDate(baseDate, offsetDays) {
-  const dt = new Date(baseDate.getTime());
-  dt.setDate(dt.getDate() + offsetDays);
-  return dt.toLocaleDateString('en-IN', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-  });
+function findZoneByName(activeZones = [], zoneName = null) {
+  if (!zoneName || !Array.isArray(activeZones)) return null;
+  const norm = zoneName.trim().toLowerCase();
+  return activeZones.find((z) => String(z?.name || '').trim().toLowerCase() === norm) || null;
 }
 
 /**
- * Computes delivery serviceability, charge, day window, and expected calendar date
- * from configured serviceable_pincodes and active shipping_rules.
+ * Computes delivery serviceability, charge, day window, and business-day calendar date
+ * using exact serviceable_pincodes overrides first, then Indian postal prefix + active zone/rule fallback.
  */
 export function computeDeliveryEstimate({
+  pincode = null,
   pincodeRecord = null,
+  activeZones = [],
   activeRules = [],
+  storefrontSettings = null,
   orderSubtotal = null,
   isFirstOrder = false,
   referenceDate = new Date(),
 }) {
-  const zoneId = pincodeRecord?.zone_id || null;
+  const effectivePin = String(pincode || pincodeRecord?.pincode || '').trim();
+  const prefixInfo = effectivePin ? classifyIndianPincode(effectivePin) : null;
+  const codEnabledGlobally = storefrontSettings?.cod_enabled ?? true;
+
+  let serviceable = null;
+  let codAvailable = false;
+  let zoneId = pincodeRecord?.zone_id || null;
+  let zoneName = pincodeRecord?.shipping_zones?.name || null;
+  let source = 'unknown';
+
+  if (pincodeRecord) {
+    serviceable = Boolean(pincodeRecord.is_serviceable);
+    if (!zoneId && prefixInfo?.zoneName) {
+      const inferredZone = findZoneByName(activeZones, prefixInfo.zoneName);
+      zoneId = inferredZone?.id || null;
+      zoneName = zoneName || inferredZone?.name || prefixInfo.zoneName;
+    } else if (!zoneName && prefixInfo?.zoneName) {
+      zoneName = prefixInfo.zoneName;
+    }
+    codAvailable = serviceable && Boolean(codEnabledGlobally) && Boolean(pincodeRecord.is_cod_available);
+    source = 'pincode_record';
+  } else if (prefixInfo) {
+    serviceable = prefixInfo.serviceableByDefault;
+    const matchedZone = findZoneByName(activeZones, prefixInfo.zoneName);
+    zoneId = matchedZone?.id || null;
+    zoneName = matchedZone?.name || prefixInfo.zoneName || null;
+    codAvailable = serviceable && Boolean(codEnabledGlobally) && Boolean(prefixInfo.codByDefault);
+    source = serviceable ? 'postal_prefix_zone' : 'unserviceable';
+  }
+
   const subtotalNum = orderSubtotal == null ? null : Number(orderSubtotal);
 
   const eligibleRules = (activeRules || []).filter((rule) => {
@@ -376,9 +414,13 @@ export function computeDeliveryEstimate({
     return true;
   });
 
-  // Prefer zone-specific rule over all-zones fallback
-  eligibleRules.sort((a, b) => Number(Boolean(b.zone_id)) - Number(Boolean(a.zone_id)));
-  const matchingRule = eligibleRules[0] || null;
+  // Prefer zone-specific rule over all-zones fallback, then newest rule
+  eligibleRules.sort((a, b) => {
+    const zoneDiff = Number(Boolean(b.zone_id)) - Number(Boolean(a.zone_id));
+    if (zoneDiff !== 0) return zoneDiff;
+    return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+  });
+  const matchingRule = serviceable === false ? null : eligibleRules[0] || null;
 
   const chargeAmount = matchingRule
     ? matchingRule.first_order_free_enabled && isFirstOrder
@@ -388,38 +430,55 @@ export function computeDeliveryEstimate({
 
   let minDays = null;
   let maxDays = null;
-  if (pincodeRecord?.estimated_days != null) {
-    minDays = Number(pincodeRecord.estimated_days);
-    maxDays = minDays;
-  } else if (matchingRule?.estimated_days_min != null || matchingRule?.estimated_days_max != null) {
-    minDays =
-      matchingRule.estimated_days_min != null
-        ? Number(matchingRule.estimated_days_min)
-        : Number(matchingRule.estimated_days_max);
-    maxDays =
-      matchingRule.estimated_days_max != null
-        ? Number(matchingRule.estimated_days_max)
-        : minDays;
+  if (serviceable !== false) {
+    if (pincodeRecord?.estimated_days != null) {
+      minDays = Number(pincodeRecord.estimated_days);
+      maxDays = minDays;
+    } else if (matchingRule?.estimated_days_min != null || matchingRule?.estimated_days_max != null) {
+      minDays =
+        matchingRule.estimated_days_min != null
+          ? Number(matchingRule.estimated_days_min)
+          : Number(matchingRule.estimated_days_max);
+      maxDays =
+        matchingRule.estimated_days_max != null
+          ? Number(matchingRule.estimated_days_max)
+          : minDays;
+    } else if (prefixInfo?.defaultDaysMin != null) {
+      minDays = prefixInfo.defaultDaysMin;
+      maxDays = prefixInfo.defaultDaysMax ?? minDays;
+    }
   }
 
   let daysLabel = null;
   let estimatedDateLabel = null;
+  let dispatchesNextWorkingDay = false;
   if (minDays != null && maxDays != null) {
     daysLabel = minDays === maxDays ? `${minDays} day(s)` : `${minDays}–${maxDays} days`;
-    const startLabel = formatShortDeliveryDate(referenceDate, minDays);
-    const endLabel = formatShortDeliveryDate(referenceDate, maxDays);
-    estimatedDateLabel = minDays === maxDays ? startLabel : `${startLabel} – ${endLabel}`;
+    const startCalc = addBusinessDaysFromIst(referenceDate, minDays);
+    const endCalc = addBusinessDaysFromIst(referenceDate, maxDays);
+    dispatchesNextWorkingDay = startCalc.dispatchShifted;
+    estimatedDateLabel =
+      minDays === maxDays
+        ? startCalc.formattedDate
+        : `${startCalc.formattedDate} – ${endCalc.formattedDate}`;
   }
 
   return {
-    serviceable: pincodeRecord ? Boolean(pincodeRecord.is_serviceable) : null,
-    codAvailable: Boolean(pincodeRecord?.is_cod_available),
+    serviceable,
+    codAvailable,
     matchingRule,
     chargeAmount,
     minDays,
     maxDays,
     daysLabel,
     estimatedDateLabel,
+    dispatchesNextWorkingDay,
+    zoneId,
+    zoneName,
+    city: pincodeRecord?.city || prefixInfo?.city || null,
+    state: pincodeRecord?.state || prefixInfo?.state || null,
+    regionLabel: prefixInfo?.regionLabel || null,
+    source,
   };
 }
 

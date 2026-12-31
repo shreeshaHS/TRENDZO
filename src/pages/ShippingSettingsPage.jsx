@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Plus, Info } from 'lucide-react';
+import { Plus, Info, Upload, Search } from 'lucide-react';
 import { supabase, getErrorMessage } from '../lib/supabase';
 import { formatINR } from '../lib/formatters';
+import { parsePincodeCsv } from '../lib/pincodeDelivery';
 import { validatePincode } from '../lib/validators';
 import { recordAdminActivity } from '../lib/audit';
 import { useAuth } from '../hooks/useAuth';
@@ -22,8 +23,17 @@ export function ShippingSettingsPage() {
   const [zones, setZones] = useState([]);
   const [rules, setRules] = useState([]);
   const [pincodes, setPincodes] = useState([]);
+  const [totalPincodesCount, setTotalPincodesCount] = useState(0);
+  const [pinSearch, setPinSearch] = useState('');
+  const [pinFilter, setPinFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+
+  const [csvModalOpen, setCsvModalOpen] = useState(false);
+  const [csvPreview, setCsvPreview] = useState(null);
+  const [csvParsing, setCsvParsing] = useState(false);
+  const [csvImporting, setCsvImporting] = useState(false);
+  const [csvProgress, setCsvProgress] = useState({ done: 0, total: 0 });
 
   const [zoneModalOpen, setZoneModalOpen] = useState(false);
   const [zoneForm, setZoneForm] = useState({ name: '', description: '', states: '' });
@@ -60,10 +70,28 @@ export function ShippingSettingsPage() {
     setLoading(true);
     setError(null);
     try {
+      let pinQuery = supabase
+        .from('serviceable_pincodes')
+        .select('*, shipping_zones(name)', { count: 'exact' })
+        .order('pincode')
+        .limit(100);
+
+      const cleanSearch = pinSearch.trim();
+      if (cleanSearch) {
+        pinQuery = pinQuery.or(
+          `pincode.ilike.%${cleanSearch}%,city.ilike.%${cleanSearch}%,state.ilike.%${cleanSearch}%`
+        );
+      }
+      if (pinFilter === 'serviceable') {
+        pinQuery = pinQuery.eq('is_serviceable', true);
+      } else if (pinFilter === 'blocked') {
+        pinQuery = pinQuery.eq('is_serviceable', false);
+      }
+
       const [zRes, rRes, pRes] = await Promise.all([
         supabase.from('shipping_zones').select('*').order('name'),
         supabase.from('shipping_rules').select('*, shipping_zones(name)').order('created_at', { ascending: false }),
-        supabase.from('serviceable_pincodes').select('*, shipping_zones(name)').order('pincode').limit(100),
+        pinQuery,
       ]);
       if (zRes.error) throw zRes.error;
       if (rRes.error) throw rRes.error;
@@ -71,12 +99,13 @@ export function ShippingSettingsPage() {
       setZones(zRes.data || []);
       setRules(rRes.data || []);
       setPincodes(pRes.data || []);
+      setTotalPincodesCount(pRes.count ?? (pRes.data || []).length);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [pinSearch, pinFilter]);
 
   useEffect(() => {
     loadData();
@@ -233,6 +262,57 @@ export function ShippingSettingsPage() {
     }
   };
 
+  const handleCsvFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setCsvParsing(true);
+    setCsvPreview(null);
+    try {
+      const text = await file.text();
+      const parsed = parsePincodeCsv(text, zones);
+      if (parsed.rows.length === 0) {
+        toast.error('No valid pincodes found', 'Make sure the CSV has a "pincode" column with 6-digit codes.');
+      } else {
+        setCsvPreview({ fileName: file.name, ...parsed });
+      }
+    } catch (err) {
+      toast.error('Could not parse CSV', getErrorMessage(err));
+    } finally {
+      setCsvParsing(false);
+    }
+  };
+
+  const handleBulkImportCsv = async () => {
+    if (!csvPreview?.rows?.length || !supabase) return;
+    setCsvImporting(true);
+    const total = csvPreview.rows.length;
+    setCsvProgress({ done: 0, total });
+    const BATCH_SIZE = 1000;
+    try {
+      for (let i = 0; i < total; i += BATCH_SIZE) {
+        const chunk = csvPreview.rows.slice(i, i + BATCH_SIZE);
+        const { error: rpcErr } = await supabase.rpc('upsert_serviceable_pincodes_batch', {
+          p_rows: chunk,
+        });
+        if (rpcErr) throw rpcErr;
+        setCsvProgress({ done: Math.min(total, i + chunk.length), total });
+      }
+      await recordAdminActivity('pincode.bulk_imported', 'serviceable_pincode', csvPreview.fileName, {
+        total_unique: total,
+        serviceable: csvPreview.serviceableCount,
+        blocked: csvPreview.blockedCount,
+      });
+      toast.success('Pincodes imported', `Upserted ${total.toLocaleString()} unique Indian pincodes.`);
+      setCsvModalOpen(false);
+      setCsvPreview(null);
+      loadData();
+    } catch (err) {
+      toast.error('Bulk import failed', getErrorMessage(err));
+    } finally {
+      setCsvImporting(false);
+    }
+  };
+
   return (
     <div>
       <PageHeader
@@ -247,6 +327,19 @@ export function ShippingSettingsPage() {
               </Button>
               <Button variant="secondary" size="sm" onClick={() => setRuleModalOpen(true)}>
                 + Shipping Rule
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setCsvPreview(null);
+                  setCsvProgress({ done: 0, total: 0 });
+                  setCsvModalOpen(true);
+                }}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Upload className="h-4 w-4" /> Import Pincode CSV
+                </span>
               </Button>
               <Button size="sm" onClick={() => setPinModalOpen(true)}>
                 <span className="inline-flex items-center gap-1.5">
@@ -334,11 +427,41 @@ export function ShippingSettingsPage() {
             </Card>
           </div>
 
-          <Card title="Serviceable Pincodes (up to 100 displayed)">
+          <Card
+            title={`Serviceable Pincodes & Overrides (${totalPincodesCount.toLocaleString()} matching · up to 100 shown)`}
+            action={
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-textMuted" />
+                  <input
+                    type="search"
+                    value={pinSearch}
+                    onChange={(e) => setPinSearch(e.target.value)}
+                    placeholder="Search pincode, city, state..."
+                    className="h-8 w-48 rounded-lg border border-border bg-surface1 pl-8 pr-2.5 text-xs text-textPrimary placeholder:text-textMuted focus:border-accent focus:outline-none"
+                  />
+                </div>
+                <select
+                  aria-label="Filter pincodes"
+                  value={pinFilter}
+                  onChange={(e) => setPinFilter(e.target.value)}
+                  className="h-8 rounded-lg border border-border bg-surface1 px-2 text-xs text-textPrimary focus:border-accent focus:outline-none"
+                >
+                  <option value="all">All Pincodes</option>
+                  <option value="serviceable">Serviceable Only</option>
+                  <option value="blocked">Blocked Only</option>
+                </select>
+              </div>
+            }
+          >
             {pincodes.length === 0 ? (
               <EmptyState
-                title="No pincodes configured"
-                description="Add serviceable 6-digit Indian pincodes."
+                title={pinSearch ? 'No matching pincodes' : 'No custom pincode overrides yet'}
+                description={
+                  pinSearch
+                    ? 'Try another 6-digit pincode, city, or state.'
+                    : 'All valid Indian pincodes (1xxxxx–8xxxxx) automatically resolve via Postal Prefix Zones, or import your India Post pincode.csv.'
+                }
               />
             ) : (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -570,6 +693,19 @@ export function ShippingSettingsPage() {
               onChange={(e) => setPinForm({ ...pinForm, state: e.target.value })}
             />
           </div>
+          <Select
+            id="pn-zone"
+            label="Delivery Zone (optional)"
+            value={pinForm.zone_id}
+            onChange={(e) => setPinForm({ ...pinForm, zone_id: e.target.value })}
+          >
+            <option value="">Auto-detect by Pincode Prefix</option>
+            {zones.map((z) => (
+              <option key={z.id} value={z.id}>
+                {z.name}
+              </option>
+            ))}
+          </Select>
           <Input
             id="pn-eta"
             type="number"
@@ -591,6 +727,77 @@ export function ShippingSettingsPage() {
             onChange={(e) => setPinForm({ ...pinForm, is_cod_available: e.target.checked })}
           />
         </form>
+      </Modal>
+
+      <Modal
+        open={csvModalOpen}
+        onClose={() => !csvImporting && setCsvModalOpen(false)}
+        title="Bulk Import Pincode Directory (CSV)"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              disabled={csvImporting}
+              onClick={() => setCsvModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              disabled={!csvPreview?.rows?.length || csvParsing}
+              loading={csvImporting}
+              onClick={handleBulkImportCsv}
+            >
+              Import {csvPreview?.rows?.length ? `${csvPreview.rows.length.toLocaleString()} Pincodes` : ''}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4 text-xs text-textSecondary">
+          <p>
+            Select an India Post CSV (<code className="text-textPrimary">pincode.csv</code>) or a
+            custom CSV with a <code className="text-textPrimary">pincode</code> column. Duplicate
+            post offices per pincode are automatically merged, zones and distance-based ETAs from
+            Mumbai are calculated, and existing rows are safely updated.
+          </p>
+          <input
+            type="file"
+            accept=".csv,text/csv"
+            disabled={csvParsing || csvImporting}
+            onChange={handleCsvFileChange}
+            className="block w-full rounded-lg border border-border bg-surface1 p-2 text-xs text-textPrimary file:mr-3 file:rounded-md file:border-0 file:bg-accent/15 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-accent"
+          />
+          {csvParsing && <p className="text-accent">Parsing CSV file in browser...</p>}
+          {csvPreview && (
+            <div className="space-y-2 rounded-lg border border-border bg-surface2 p-3">
+              <p className="font-semibold text-textPrimary">{csvPreview.fileName}</p>
+              <div className="grid grid-cols-2 gap-2">
+                <span>CSV Rows Scanned: {csvPreview.totalCsvRows.toLocaleString()}</span>
+                <span>Unique 6-Digit Pincodes: {csvPreview.rows.length.toLocaleString()}</span>
+                <span className="text-success">
+                  Serviceable: {csvPreview.serviceableCount.toLocaleString()}
+                </span>
+                <span className="text-danger">
+                  Blocked (Non-Delivery): {csvPreview.blockedCount.toLocaleString()}
+                </span>
+              </div>
+              {csvImporting && (
+                <div className="space-y-1 pt-2">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-surface1">
+                    <div
+                      className="h-full bg-accent transition-all"
+                      style={{
+                        width: `${csvProgress.total > 0 ? Math.round((csvProgress.done / csvProgress.total) * 100) : 0}%`,
+                      }}
+                    />
+                  </div>
+                  <p className="text-[11px] text-textMuted">
+                    Imported {csvProgress.done.toLocaleString()} / {csvProgress.total.toLocaleString()} pincodes...
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </Modal>
     </div>
   );

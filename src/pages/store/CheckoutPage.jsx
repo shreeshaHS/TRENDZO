@@ -17,6 +17,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useCart } from '../../hooks/useCart';
 import { useToast } from '../../hooks/useToast';
 import { checkPincodeDelivery, computeDeliveryEstimate } from '../../features/store/storeService';
+import { addBusinessDaysFromIst } from '../../lib/pincodeDelivery';
 import { calculateGstOrderBreakdown, resolveEffectiveTaxRate } from '../../lib/gst';
 import {
   executeRazorpayCheckout,
@@ -162,8 +163,11 @@ export function CheckoutPage() {
     checkPincodeDelivery(addr.pincode)
       .then((res) => {
         const est = computeDeliveryEstimate({
+          pincode: addr.pincode,
           pincodeRecord: res?.pincodeRecord || null,
+          activeZones: res?.activeZones || [],
           activeRules: res?.activeRules || [],
+          storefrontSettings: res?.storefrontSettings || null,
           orderSubtotal: summary.subtotal,
           isFirstOrder: priorOrdersCount === 0,
         });
@@ -255,6 +259,38 @@ export function CheckoutPage() {
       razorpayEnabled: platformSettings?.razorpay_enabled ?? true,
     };
   }, [serverPricing, fallbackGst, platformSettings, deliveryEstimate?.codAvailable]);
+
+  const authoritativeDelivery = useMemo(() => {
+    const minDays =
+      serverPricing?.estimated_days_min != null
+        ? Number(serverPricing.estimated_days_min)
+        : deliveryEstimate?.minDays ?? null;
+    const maxDays =
+      serverPricing?.estimated_days_max != null
+        ? Number(serverPricing.estimated_days_max)
+        : deliveryEstimate?.maxDays ?? minDays;
+
+    if (minDays == null || maxDays == null) {
+      return deliveryEstimate;
+    }
+
+    const startCalc = addBusinessDaysFromIst(new Date(), minDays);
+    const endCalc = addBusinessDaysFromIst(new Date(), maxDays);
+    const daysLabel = minDays === maxDays ? `${minDays} day(s)` : `${minDays}–${maxDays} days`;
+    const estimatedDateLabel =
+      minDays === maxDays
+        ? startCalc.formattedDate
+        : `${startCalc.formattedDate} – ${endCalc.formattedDate}`;
+
+    return {
+      ...deliveryEstimate,
+      minDays,
+      maxDays,
+      daysLabel,
+      estimatedDateLabel,
+      zoneName: serverPricing?.zone_name || deliveryEstimate?.zoneName || null,
+    };
+  }, [serverPricing, deliveryEstimate]);
 
   const qrEnabled = useMemo(() => {
     if (!totals.razorpayEnabled) return false;
@@ -944,11 +980,14 @@ export function CheckoutPage() {
                   <span>{formatINR(totals.shippingTaxAmount)}</span>
                 </div>
               )}
-              {deliveryEstimate?.daysLabel && (
+              {authoritativeDelivery?.daysLabel && (
                 <div className="flex justify-between text-xs text-textMuted">
-                  <span>Estimated Delivery</span>
                   <span>
-                    {deliveryEstimate.daysLabel} ({deliveryEstimate.estimatedDateLabel})
+                    Estimated Delivery
+                    {authoritativeDelivery.zoneName ? ` (${authoritativeDelivery.zoneName})` : ''}
+                  </span>
+                  <span>
+                    {authoritativeDelivery.daysLabel} ({authoritativeDelivery.estimatedDateLabel})
                   </span>
                 </div>
               )}

@@ -251,34 +251,54 @@ export function ProductDetailPage() {
 
   const handleCheckPincode = async (e) => {
     e.preventDefault();
-    if (!validatePincode(pincode)) {
+    const cleanPin = String(pincode || '').trim();
+    if (!validatePincode(cleanPin)) {
       setPincodeStatus({ ok: false, message: 'Enter a valid 6-digit Indian pincode.' });
       return;
     }
     setCheckingPincode(true);
     try {
-      const res = await checkPincodeDelivery(pincode);
-      if (!res?.pincodeRecord) {
-        setPincodeStatus({
-          ok: null,
-          message: `Pincode ${pincode} is not listed in configured serviceability zones yet.`,
-        });
-      } else if (!res.pincodeRecord.is_serviceable) {
+      const res = await checkPincodeDelivery(cleanPin);
+      const estimate = computeDeliveryEstimate({
+        pincode: cleanPin,
+        pincodeRecord: res?.pincodeRecord || null,
+        activeZones: res?.activeZones || [],
+        activeRules: res?.activeRules || [],
+        storefrontSettings: res?.storefrontSettings || storeSettings || null,
+        orderSubtotal: price * quantity,
+      });
+
+      if (estimate.serviceable === false) {
         setPincodeStatus({
           ok: false,
-          message: `Delivery is currently unavailable to ${pincode}.`,
+          message: `Delivery is currently unavailable to ${cleanPin}${
+            estimate.regionLabel ? ` (${estimate.regionLabel})` : ''
+          }.`,
         });
-      } else {
-        const rec = res.pincodeRecord;
-        const estimate = computeDeliveryEstimate({
-          pincodeRecord: rec,
-          activeRules: res.activeRules,
-        });
+      } else if (estimate.serviceable === true) {
+        const locationText =
+          [estimate.city, estimate.state].filter(Boolean).join(', ') ||
+          estimate.zoneName ||
+          cleanPin;
+        const chargeText =
+          estimate.matchingRule != null
+            ? estimate.chargeAmount > 0
+              ? ` · Shipping ₹${estimate.chargeAmount}`
+              : ' · Free Delivery'
+            : '';
+        const cutoffNote = estimate.dispatchesNextWorkingDay
+          ? ' · Dispatches next working day'
+          : ' · Order before 2 PM IST for same-day dispatch';
         setPincodeStatus({
           ok: true,
-          message: `Deliverable to ${[rec.city, rec.state].filter(Boolean).join(', ') || pincode}${
+          message: `Deliverable to ${locationText}${
             estimate.daysLabel ? ` · Estimated ${estimate.daysLabel} (by ${estimate.estimatedDateLabel})` : ''
-          }${rec.is_cod_available ? ' · COD available' : ''}`,
+          }${chargeText}${estimate.codAvailable ? ' · COD available' : ''}${cutoffNote}`,
+        });
+      } else {
+        setPincodeStatus({
+          ok: null,
+          message: `Could not verify serviceability for ${cleanPin}.`,
         });
       }
     } catch (err) {
