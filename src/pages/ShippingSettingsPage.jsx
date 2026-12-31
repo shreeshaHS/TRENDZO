@@ -18,12 +18,14 @@ import { Checkbox, Input, Select } from '../components/ui/FormFields';
 export function ShippingSettingsPage() {
   const { hasPermission } = useAuth();
   const canWrite = hasPermission('shipping.write');
+  const canWriteSettings = hasPermission('settings.write');
   const toast = useToast();
 
   const [zones, setZones] = useState([]);
   const [rules, setRules] = useState([]);
   const [pincodes, setPincodes] = useState([]);
   const [totalPincodesCount, setTotalPincodesCount] = useState(0);
+  const [globalCodEnabled, setGlobalCodEnabled] = useState(true);
   const [pinSearch, setPinSearch] = useState('');
   const [pinFilter, setPinFilter] = useState('all');
   const [loading, setLoading] = useState(true);
@@ -59,7 +61,7 @@ export function ShippingSettingsPage() {
     state: '',
     zone_id: '',
     is_serviceable: true,
-    is_cod_available: false,
+    is_cod_available: true,
     estimated_days: '',
   });
   const [pinError, setPinError] = useState('');
@@ -88,10 +90,11 @@ export function ShippingSettingsPage() {
         pinQuery = pinQuery.eq('is_serviceable', false);
       }
 
-      const [zRes, rRes, pRes] = await Promise.all([
+      const [zRes, rRes, pRes, sRes] = await Promise.all([
         supabase.from('shipping_zones').select('*').order('name'),
         supabase.from('shipping_rules').select('*, shipping_zones(name)').order('created_at', { ascending: false }),
         pinQuery,
+        supabase.from('storefront_settings').select('cod_enabled').eq('setting_key', 'global').maybeSingle(),
       ]);
       if (zRes.error) throw zRes.error;
       if (rRes.error) throw rRes.error;
@@ -100,6 +103,9 @@ export function ShippingSettingsPage() {
       setRules(rRes.data || []);
       setPincodes(pRes.data || []);
       setTotalPincodesCount(pRes.count ?? (pRes.data || []).length);
+      if (sRes.data && typeof sRes.data.cod_enabled === 'boolean') {
+        setGlobalCodEnabled(sRes.data.cod_enabled);
+      }
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -211,7 +217,7 @@ export function ShippingSettingsPage() {
         state: '',
         zone_id: '',
         is_serviceable: true,
-        is_cod_available: false,
+        is_cod_available: true,
         estimated_days: '',
       });
       loadData();
@@ -257,6 +263,46 @@ export function ShippingSettingsPage() {
       loadData();
     } catch (err) {
       toast.error('Failed to update pincode', getErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleToggleGlobalCod = async () => {
+    if (!canWriteSettings || !supabase) return;
+    setSaving(true);
+    try {
+      const next = !globalCodEnabled;
+      const { error: err } = await supabase
+        .from('website_settings')
+        .update({ cod_enabled: next })
+        .eq('setting_key', 'global');
+      if (err) throw err;
+      setGlobalCodEnabled(next);
+      await recordAdminActivity('settings.cod_toggled', 'website_settings', 'global', { cod_enabled: next });
+      toast.success(next ? 'Cash on Delivery enabled globally' : 'Cash on Delivery disabled globally');
+    } catch (err) {
+      toast.error('Failed to update global COD setting', getErrorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleEnableCodAllServiceable = async () => {
+    if (!canWrite || !supabase) return;
+    setSaving(true);
+    try {
+      const { error: err } = await supabase
+        .from('serviceable_pincodes')
+        .update({ is_cod_available: true })
+        .eq('is_serviceable', true)
+        .eq('is_cod_available', false);
+      if (err) throw err;
+      await recordAdminActivity('pincode.bulk_cod_enabled', 'serviceable_pincode', 'all_serviceable');
+      toast.success('COD enabled', 'Cash on Delivery is now enabled for all serviceable pincodes.');
+      loadData();
+    } catch (err) {
+      toast.error('Failed to enable COD across pincodes', getErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -351,13 +397,32 @@ export function ShippingSettingsPage() {
         }
       />
 
-      <div className="mb-6 flex items-start gap-3 rounded-xl border border-info/40 bg-info/10 p-4 text-xs text-textSecondary">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-info" />
-        <p>
-          Shipping charges, free-delivery rules, and COD availability configured here are enforced
-          authoritatively by PostgreSQL during checkout. Shipping GST settings are managed in
-          Website &amp; Business Settings.
-        </p>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-info/40 bg-info/10 p-4 text-xs text-textSecondary">
+        <div className="flex items-start gap-3">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-info" />
+          <div>
+            <p>
+              Shipping charges, free-delivery rules, and COD availability configured here are enforced
+              authoritatively by PostgreSQL during checkout.
+            </p>
+            <p className="mt-1 font-medium text-textPrimary">
+              Storefront Cash on Delivery (COD):{' '}
+              <span className={globalCodEnabled ? 'text-success' : 'text-danger'}>
+                {globalCodEnabled ? 'Enabled Globally' : 'Disabled Globally'}
+              </span>
+            </p>
+          </div>
+        </div>
+        {canWriteSettings && (
+          <Button
+            size="sm"
+            variant={globalCodEnabled ? 'secondary' : 'primary'}
+            disabled={saving}
+            onClick={handleToggleGlobalCod}
+          >
+            {globalCodEnabled ? 'Turn Off Global COD' : 'Enable Global COD'}
+          </Button>
+        )}
       </div>
 
       {error ? (
@@ -451,6 +516,16 @@ export function ShippingSettingsPage() {
                   <option value="serviceable">Serviceable Only</option>
                   <option value="blocked">Blocked Only</option>
                 </select>
+                {canWrite && totalPincodesCount > 0 && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={saving}
+                    onClick={handleEnableCodAllServiceable}
+                  >
+                    Enable COD (All Serviceable)
+                  </Button>
+                )}
               </div>
             }
           >
@@ -476,19 +551,23 @@ export function ShippingSettingsPage() {
                     <p className="mt-1 text-textSecondary">
                       {[p.city, p.state].filter(Boolean).join(', ') || '—'}
                     </p>
-                    <p className="mt-0.5 text-textMuted">
-                      COD: {p.is_cod_available ? 'Yes' : 'No'} ·{' '}
-                      {p.estimated_days != null ? `${p.estimated_days}d est.` : 'ETA unset'}
-                    </p>
+                    <div className="mt-1 flex items-center justify-between gap-2 text-textMuted">
+                      <span className={p.is_cod_available ? 'font-semibold text-success' : 'font-semibold text-warning'}>
+                        COD: {p.is_cod_available ? 'Enabled' : 'Off'}
+                      </span>
+                      <span>
+                        {p.estimated_days != null ? `${p.estimated_days}d est.` : 'ETA auto'}
+                      </span>
+                    </div>
                     {canWrite && (
-                      <div className="mt-2 flex gap-2 border-t border-border pt-2">
+                      <div className="mt-2 flex gap-3 border-t border-border pt-2">
                         <button
                           type="button"
                           disabled={saving}
                           onClick={() => togglePincodeField(p, 'is_serviceable')}
                           className="text-[11px] font-semibold text-accent hover:underline"
                         >
-                          {p.is_serviceable ? 'Block' : 'Enable'}
+                          {p.is_serviceable ? 'Block Pincode' : 'Enable Pincode'}
                         </button>
                         <button
                           type="button"
@@ -496,7 +575,7 @@ export function ShippingSettingsPage() {
                           onClick={() => togglePincodeField(p, 'is_cod_available')}
                           className="text-[11px] font-semibold text-textSecondary hover:text-textPrimary hover:underline"
                         >
-                          {p.is_cod_available ? 'Disable COD' : 'Enable COD'}
+                          {p.is_cod_available ? 'Turn Off COD' : 'Enable COD'}
                         </button>
                       </div>
                     )}

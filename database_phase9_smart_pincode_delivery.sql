@@ -21,12 +21,18 @@
 --      seconds via /admin/shipping.
 -- ============================================================================
 
--- 1. Preserve or initialize Mumbai / Maharashtra origin defaults safely
+-- 1. Preserve or initialize Mumbai / Maharashtra origin defaults & enable COD safely
 UPDATE public.website_settings
 SET
   platform_state = COALESCE(NULLIF(trim(platform_state), ''), 'Maharashtra'),
-  platform_state_code = COALESCE(NULLIF(trim(platform_state_code), ''), '27')
+  platform_state_code = COALESCE(NULLIF(trim(platform_state_code), ''), '27'),
+  cod_enabled = true
 WHERE setting_key = 'global';
+
+-- Ensure all currently serviceable pincodes allow COD unless manually turned off
+UPDATE public.serviceable_pincodes
+SET is_cod_available = true, updated_at = timezone('utc', now())
+WHERE is_serviceable = true AND is_cod_available = false;
 
 -- 2. Ensure core shipping zones exist
 INSERT INTO public.shipping_zones (name, description, states, is_active)
