@@ -81,7 +81,11 @@ Deno.serve(async (req) => {
     }
 
     // Opportunistically expire unpaid Razorpay holds older than 30 min so stock/coupons recover
-    await serviceClient.rpc('release_expired_unpaid_orders', { p_expiry_minutes: 30 }).catch(() => {});
+    try {
+      await serviceClient.rpc('release_expired_unpaid_orders', { p_expiry_minutes: 30 });
+    } catch {
+      // Ignore if cleanup RPC is unavailable
+    }
 
     const dbOrderPaymentMethod = requestedMethod === 'cod' ? 'cod' : 'razorpay';
     let order: any = null;
